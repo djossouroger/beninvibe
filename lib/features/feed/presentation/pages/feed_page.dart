@@ -3,15 +3,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
-import '../../../../core/providers/playback_settings_provider.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../../../core/utils/whatsapp_launcher.dart';
 import '../../data/feed_repository.dart';
 import '../../data/video_model.dart';
 import '../widgets/video_player_item.dart';
 
+final feedShuffleSeedProvider = StateProvider<int>((ref) {
+  return DateTime.now().millisecondsSinceEpoch;
+});
+
 final feedProvider = StreamProvider<List<VideoModel>>((ref) {
-  return ref.read(feedRepositoryProvider).getFeedStream();
+  final shuffleSeed = ref.watch(feedShuffleSeedProvider);
+  return ref.read(feedRepositoryProvider).getFeedStream(
+        shuffleSeed: shuffleSeed,
+      );
 });
 
 class FeedPage extends ConsumerStatefulWidget {
@@ -24,6 +30,14 @@ class FeedPage extends ConsumerStatefulWidget {
 class _FeedPageState extends ConsumerState<FeedPage> {
   final _pageController = PageController();
   int _currentIndex = 0;
+  bool _refreshingFeed = false;
+  double _pullDistance = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_shuffleFeed);
+  }
 
   @override
   void dispose() {
@@ -40,11 +54,53 @@ class _FeedPageState extends ConsumerState<FeedPage> {
     );
   }
 
+  Future<void> _refreshFeed() async {
+    if (_refreshingFeed) return;
+    setState(() {
+      _refreshingFeed = true;
+      _currentIndex = 0;
+    });
+    _shuffleFeed();
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    if (_pageController.hasClients) {
+      await _pageController.animateToPage(
+        0,
+        duration: const Duration(milliseconds: 220),
+        curve: Curves.easeOut,
+      );
+    }
+    if (mounted) {
+      setState(() => _refreshingFeed = false);
+    }
+  }
+
+  void _shuffleFeed() {
+    ref.read(feedShuffleSeedProvider.notifier).state =
+        DateTime.now().microsecondsSinceEpoch;
+  }
+
+  Widget _withPullRefresh(Widget child) {
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onVerticalDragUpdate: (details) {
+        if (_currentIndex != 0 || details.delta.dy <= 0) return;
+        _pullDistance += details.delta.dy;
+      },
+      onVerticalDragEnd: (_) {
+        final shouldRefresh = _currentIndex == 0 && _pullDistance > 70;
+        _pullDistance = 0;
+        if (shouldRefresh) {
+          _refreshFeed();
+        }
+      },
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final feedAsync = ref.watch(feedProvider);
     final adsAsync = ref.watch(activeAdsProvider);
-    final playbackSettings = ref.watch(playbackSettingsProvider);
 
     return Scaffold(
       backgroundColor: Colors.black,
@@ -76,19 +132,6 @@ class _FeedPageState extends ConsumerState<FeedPage> {
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.location_on_outlined, color: Colors.white),
-            onPressed: () => context.go('/annonces'),
-          ),
-          IconButton(
-            icon: Icon(
-              playbackSettings.isEcoDataEnabled
-                  ? Icons.data_saver_on_outlined
-                  : Icons.tune,
-              color: Colors.white,
-            ),
-            onPressed: _openPlaybackSettings,
-          ),
-          IconButton(
             icon: const Icon(Icons.search, color: Colors.white),
             onPressed: _openSearch,
           ),
@@ -113,7 +156,7 @@ class _FeedPageState extends ConsumerState<FeedPage> {
                   Text(':(', style: TextStyle(fontSize: 64)),
                   SizedBox(height: 12),
                   Text(
-                    'Aucune video pour le moment',
+                    'Aucune vidéo pour le moment',
                     style: TextStyle(color: Colors.white54),
                   ),
                 ],
@@ -122,49 +165,67 @@ class _FeedPageState extends ConsumerState<FeedPage> {
           }
 
           return adsAsync.when(
-            loading: () => PageView.builder(
-              controller: _pageController,
-              scrollDirection: Axis.vertical,
-              itemCount: videos.length,
-              onPageChanged: (value) => setState(() => _currentIndex = value),
-              itemBuilder: (context, index) => VideoPlayerItem(
-                video: videos[index],
-                isActive: index == _currentIndex,
-                onAdvanceToNext: () => _goToNext(index, videos.length),
+            loading: () => _withPullRefresh(
+              PageView.builder(
+                controller: _pageController,
+                scrollDirection: Axis.vertical,
+                itemCount: videos.length,
+                onPageChanged: (value) => setState(() => _currentIndex = value),
+                itemBuilder: (context, index) => VideoPlayerItem(
+                  video: videos[index],
+                  isActive: index == _currentIndex,
+                  onAdvanceToNext: () => _goToNext(index, videos.length),
+                ),
               ),
             ),
-            error: (_, __) => PageView.builder(
-              controller: _pageController,
-              scrollDirection: Axis.vertical,
-              itemCount: videos.length,
-              onPageChanged: (value) => setState(() => _currentIndex = value),
-              itemBuilder: (context, index) => VideoPlayerItem(
-                video: videos[index],
-                isActive: index == _currentIndex,
-                onAdvanceToNext: () => _goToNext(index, videos.length),
+            error: (_, __) => _withPullRefresh(
+              PageView.builder(
+                controller: _pageController,
+                scrollDirection: Axis.vertical,
+                itemCount: videos.length,
+                onPageChanged: (value) => setState(() => _currentIndex = value),
+                itemBuilder: (context, index) => VideoPlayerItem(
+                  video: videos[index],
+                  isActive: index == _currentIndex,
+                  onAdvanceToNext: () => _goToNext(index, videos.length),
+                ),
               ),
             ),
             data: (ads) {
               final items = _buildFeedItems(videos, ads);
-              return PageView.builder(
-                controller: _pageController,
-                scrollDirection: Axis.vertical,
-                itemCount: items.length,
-                onPageChanged: (value) => setState(() => _currentIndex = value),
-                itemBuilder: (context, index) {
-                  final item = items[index];
-                  if (item['type'] == 'ad') {
-                    return _SponsoredCard(data: item['data'] as Map<String, dynamic>);
-                  }
-                  return VideoPlayerItem(
-                    video: item['data'] as VideoModel,
-                    isActive: index == _currentIndex,
-                    shouldWarmNextVideo: index == _currentIndex,
-                    nextVideoToWarm:
-                        _findNextVideo(items, startIndex: index + 1),
-                    onAdvanceToNext: () => _goToNext(index, items.length),
-                  );
-                },
+              return _withPullRefresh(
+                RefreshIndicator(
+                  color: AppTheme.primary,
+                  backgroundColor: Colors.black87,
+                  notificationPredicate: (notification) {
+                    return notification.metrics.axis == Axis.vertical &&
+                        notification.depth == 0;
+                  },
+                  onRefresh: _refreshFeed,
+                  child: PageView.builder(
+                    controller: _pageController,
+                    scrollDirection: Axis.vertical,
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    itemCount: items.length,
+                    onPageChanged: (value) =>
+                        setState(() => _currentIndex = value),
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      if (item['type'] == 'ad') {
+                        return _SponsoredCard(
+                            data: item['data'] as Map<String, dynamic>);
+                      }
+                      return VideoPlayerItem(
+                        video: item['data'] as VideoModel,
+                        isActive: index == _currentIndex,
+                        shouldWarmNextVideo: index == _currentIndex,
+                        nextVideoToWarm:
+                            _findNextVideo(items, startIndex: index + 1),
+                        onAdvanceToNext: () => _goToNext(index, items.length),
+                      );
+                    },
+                  ),
+                ),
               );
             },
           );
@@ -207,113 +268,12 @@ class _FeedPageState extends ConsumerState<FeedPage> {
     return null;
   }
 
-  void _openPlaybackSettings() {
-    showModalBottomSheet(
-      context: context,
-      backgroundColor: const Color(0xFF121212),
-      builder: (_) => const _PlaybackSettingsSheet(),
-    );
-  }
-
   void _goToNext(int index, int total) {
     if (!_pageController.hasClients) return;
     if (index >= total - 1) return;
     _pageController.nextPage(
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOut,
-    );
-  }
-}
-
-class _PlaybackSettingsSheet extends ConsumerWidget {
-  const _PlaybackSettingsSheet();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final settings = ref.watch(playbackSettingsProvider);
-    final notifier = ref.read(playbackSettingsProvider.notifier);
-
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Lecture video',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-            const SizedBox(height: 8),
-            const Text(
-              'Le mode eco-data reste optionnel. La qualite par defaut est normale.',
-              style: TextStyle(color: Colors.white54),
-            ),
-            const SizedBox(height: 18),
-            SwitchListTile(
-              contentPadding: EdgeInsets.zero,
-              title: const Text('Eco-Data optionnel'),
-              subtitle: const Text(
-                'Desactive par defaut pour garder une vraie experience fluide.',
-              ),
-              value: settings.isEcoDataEnabled,
-              onChanged: notifier.setEcoDataEnabled,
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Qualite par defaut',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 10,
-              runSpacing: 10,
-              children: VideoQualityPreference.values.map((item) {
-                final selected = settings.defaultQuality == item;
-                final label = switch (item) {
-                  VideoQualityPreference.dataSaver => 'Eco',
-                  VideoQualityPreference.normal => 'Normale',
-                  VideoQualityPreference.high => 'Elevee',
-                };
-
-                return ChoiceChip(
-                  selected: selected,
-                  label: Text(label),
-                  selectedColor: AppTheme.primary,
-                  backgroundColor: AppTheme.surface,
-                  labelStyle: TextStyle(
-                    color: selected ? Colors.white : Colors.white70,
-                    fontWeight: FontWeight.w700,
-                  ),
-                  onSelected: (_) => notifier.setDefaultQuality(item),
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 18),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: AppTheme.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: Colors.white10),
-              ),
-              child: const Text(
-                'Telechargement: desactive en permanence sur BVibe.',
-                style: TextStyle(color: Colors.white70),
-              ),
-            ),
-            const SizedBox(height: 8),
-          ],
-        ),
-      ),
     );
   }
 }
@@ -327,10 +287,9 @@ class _SponsoredCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final imageUrl = (data['imageUrl'] ?? '').toString();
     final phone = (data['whatsappPhone'] ?? '').toString();
-    final message =
-        (data['whatsappMessage'] ??
-                'Bonjour, je viens de voir votre annonce sur BVibe.')
-            .toString();
+    final message = (data['whatsappMessage'] ??
+            'Bonjour, je viens de voir votre annonce sur BVibe.')
+        .toString();
     final ctaLabel = (data['ctaLabel'] ?? 'Contacter sur WhatsApp').toString();
 
     return Container(
@@ -348,11 +307,13 @@ class _SponsoredCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                 decoration: BoxDecoration(
                   color: AppTheme.gold.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(999),
-                  border: Border.all(color: AppTheme.gold.withValues(alpha: 0.35)),
+                  border:
+                      Border.all(color: AppTheme.gold.withValues(alpha: 0.35)),
                 ),
                 child: const Text(
                   'Annonce locale',
@@ -367,7 +328,8 @@ class _SponsoredCard extends StatelessWidget {
                 child: ClipRRect(
                   borderRadius: BorderRadius.circular(28),
                   child: imageUrl.isNotEmpty
-                      ? Image.network(imageUrl, fit: BoxFit.cover, width: double.infinity)
+                      ? Image.network(imageUrl,
+                          fit: BoxFit.cover, width: double.infinity)
                       : Container(
                           color: AppTheme.surface,
                           alignment: Alignment.center,
@@ -400,7 +362,8 @@ class _SponsoredCard extends StatelessWidget {
                     child: ElevatedButton.icon(
                       onPressed: phone.isEmpty
                           ? null
-                          : () => launchWhatsApp(phone: phone, message: message),
+                          : () =>
+                              launchWhatsApp(phone: phone, message: message),
                       icon: const Icon(Icons.chat_bubble_outline),
                       label: Text(ctaLabel),
                     ),
@@ -446,9 +409,10 @@ class _SearchSheetState extends State<_SearchSheet> {
             TextField(
               controller: _controller,
               style: const TextStyle(color: Colors.white),
-              onChanged: (value) => setState(() => _query = value.trim().toLowerCase()),
+              onChanged: (value) =>
+                  setState(() => _query = value.trim().toLowerCase()),
               decoration: InputDecoration(
-                hintText: 'Rechercher un utilisateur ou une video...',
+                hintText: 'Rechercher un utilisateur ou une vidéo...',
                 hintStyle: const TextStyle(color: Colors.white38),
                 prefixIcon: const Icon(Icons.search, color: Colors.white70),
                 filled: true,
@@ -499,10 +463,11 @@ class _SearchSheetState extends State<_SearchSheet> {
                             },
                             leading: CircleAvatar(
                               backgroundColor: AppTheme.primary,
-                              backgroundImage:
-                                  (doc.data()['avatarUrl'] ?? '').toString().isNotEmpty
-                                      ? NetworkImage(doc.data()['avatarUrl'])
-                                      : null,
+                              backgroundImage: (doc.data()['avatarUrl'] ?? '')
+                                      .toString()
+                                      .isNotEmpty
+                                  ? NetworkImage(doc.data()['avatarUrl'])
+                                  : null,
                             ),
                             title: Text(
                               '@${doc.data()['username'] ?? ''}',
@@ -517,7 +482,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                           ),
                         const SizedBox(height: 16),
                         const Text(
-                          'Videos',
+                          'Vidéos',
                           style: TextStyle(
                             color: Colors.white,
                             fontWeight: FontWeight.w700,
@@ -532,7 +497,8 @@ class _SearchSheetState extends State<_SearchSheet> {
                               .limit(25)
                               .snapshots(),
                           builder: (context, videoSnap) {
-                            final videoDocs = (videoSnap.data?.docs ?? []).where((doc) {
+                            final videoDocs =
+                                (videoSnap.data?.docs ?? []).where((doc) {
                               final data = doc.data();
                               final haystack =
                                   '${data['username'] ?? ''} ${data['description'] ?? ''} ${data['category'] ?? ''}'
@@ -544,7 +510,7 @@ class _SearchSheetState extends State<_SearchSheet> {
                               return const Padding(
                                 padding: EdgeInsets.symmetric(vertical: 24),
                                 child: Text(
-                                  'Aucun resultat video',
+                                  'Aucun résultat vidéo',
                                   style: TextStyle(color: Colors.white38),
                                 ),
                               );
@@ -580,7 +546,8 @@ class _SearchSheetState extends State<_SearchSheet> {
                                     data['description'] ?? '',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white54),
+                                    style:
+                                        const TextStyle(color: Colors.white54),
                                   ),
                                 );
                               }).toList(),

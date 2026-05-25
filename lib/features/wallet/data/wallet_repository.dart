@@ -2,13 +2,33 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_constants.dart';
+
 class WalletRepository {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
+  String? get _uidOrNull => _auth.currentUser?.uid;
+
+  String _requireUid() {
+    final uid = _uidOrNull;
+    if (uid == null || uid.isEmpty) {
+      throw Exception('Connexion requise');
+    }
+    return uid;
+  }
+
   // Solde en temps réel
   Stream<Map<String, dynamic>> walletStream() {
-    final uid = _auth.currentUser!.uid;
+    final uid = _uidOrNull;
+    if (uid == null) {
+      return Stream.value({
+        'coins': 0,
+        'totalEarnings': 0,
+        'pointsParrainage': 0,
+        'referralCode': '',
+      });
+    }
     return _db.collection('users').doc(uid).snapshots().map((doc) {
       final data = doc.data() ?? {};
       return {
@@ -22,7 +42,10 @@ class WalletRepository {
 
   // Historique transactions
   Stream<List<Map<String, dynamic>>> transactionsStream() {
-    final uid = _auth.currentUser!.uid;
+    final uid = _uidOrNull;
+    if (uid == null) {
+      return Stream.value(const []);
+    }
     return _db
         .collection('transactions')
         .where('uid', isEqualTo: uid)
@@ -39,11 +62,13 @@ class WalletRepository {
     required String mobileMoneyNumber,
     required String operator,
   }) async {
-    final uid = _auth.currentUser!.uid;
-    final fcfa = (coins * 0.5).toInt();
+    final uid = _requireUid();
+    final fcfa = (coins * AppConstants.coinsToFCFA).toInt();
 
-    if (coins < 1000) {
-      throw Exception('Minimum 1000 coins (500 FCFA) pour retirer');
+    if (coins < AppConstants.referralConversionThreshold) {
+      throw Exception(
+        'Minimum ${AppConstants.referralConversionThreshold} coins pour retirer',
+      );
     }
 
     final userDoc = await _db.collection('users').doc(uid).get();
@@ -76,7 +101,10 @@ class WalletRepository {
   }
 
   Stream<List<Map<String, dynamic>>> referralsStream() {
-    final uid = _auth.currentUser!.uid;
+    final uid = _uidOrNull;
+    if (uid == null) {
+      return Stream.value(const []);
+    }
     return _db
         .collection('parrainages')
         .where('parrainId', isEqualTo: uid)
@@ -90,9 +118,11 @@ class WalletRepository {
     required String mobileMoneyNumber,
     required String operator,
   }) async {
-    final uid = _auth.currentUser!.uid;
-    if (points < 1000) {
-      throw Exception('Minimum 1000 points');
+    final uid = _requireUid();
+    if (points < AppConstants.referralConversionThreshold) {
+      throw Exception(
+        'Minimum ${AppConstants.referralConversionThreshold} points',
+      );
     }
 
     final userRef = _db.collection('users').doc(uid);
@@ -102,7 +132,7 @@ class WalletRepository {
       throw Exception('Points insuffisants');
     }
 
-    final fcfa = (points * 0.5).toInt();
+    final fcfa = (points * AppConstants.referralPointsToFCFA).toInt();
     final batch = _db.batch();
     batch.update(userRef, {
       'pointsParrainage': FieldValue.increment(-points),

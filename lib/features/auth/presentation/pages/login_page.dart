@@ -59,15 +59,16 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                 const SizedBox(height: 16),
                 const Center(
                   child: Text(
-                    'Bon retour !',
+                    'Bon retour',
                     style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
                   ),
                 ),
                 const SizedBox(height: 8),
                 Center(
                   child: Text(
-                    'Connecte-toi pour vibrer',
-                    style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                    'Connecte-toi pour continuer',
+                    style:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.5)),
                   ),
                 ),
                 const SizedBox(height: 40),
@@ -94,7 +95,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
-                  validator: (v) => v!.length >= 6 ? null : '6 caracteres minimum',
+                  validator: (v) =>
+                      v!.length >= 6 ? null : '6 caracteres minimum',
                 ),
                 const SizedBox(height: 28),
                 ElevatedButton(
@@ -121,7 +123,8 @@ class _LoginPageState extends ConsumerState<LoginPage> {
                   children: [
                     Text(
                       'Pas de compte ? ',
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                      style:
+                          TextStyle(color: Colors.white.withValues(alpha: 0.5)),
                     ),
                     GestureDetector(
                       onTap: () => context.go('/register'),

@@ -15,6 +15,11 @@ final dicoEntriesProvider = StreamProvider<List<Map<String, dynamic>>>((ref) {
   return ref.read(dicoRepositoryProvider).entriesStream(language);
 });
 
+final dicoLanguageStatsProvider =
+    StreamProvider<List<DicoLanguageStats>>((ref) {
+  return ref.read(dicoRepositoryProvider).languageStatsStream();
+});
+
 class DicoPage extends ConsumerStatefulWidget {
   const DicoPage({super.key});
 
@@ -118,7 +123,7 @@ class _DicoPageState extends ConsumerState<DicoPage> {
       try {
         final hasPermission = await recorder.hasPermission();
         if (!hasPermission) {
-          throw Exception('Permission micro refusee');
+          throw Exception('Permission micro refusée');
         }
 
         await _audioPlayer.stop();
@@ -174,7 +179,7 @@ class _DicoPageState extends ConsumerState<DicoPage> {
           recordingStartedAt = null;
         });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Arret du vocal impossible: $error')),
+          SnackBar(content: Text('Arrêt du vocal impossible: $error')),
         );
       }
     }
@@ -212,7 +217,7 @@ class _DicoPageState extends ConsumerState<DicoPage> {
         if (!mounted) return;
         setModalState(() => isPreviewPlaying = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Pre-ecoute impossible: $error')),
+          SnackBar(content: Text('Pré-écoute impossible: $error')),
         );
       }
     }
@@ -257,11 +262,12 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                 if (shouldUploadRecording) {
                   final capturedRecording = recording!;
                   if (capturedRecording.bytes.isNotEmpty) {
-                    audioUrl = await ref.read(dicoRepositoryProvider).uploadAudioBytes(
-                          bytes: capturedRecording.bytes,
-                          fileName: capturedRecording.fileName,
-                          mimeType: capturedRecording.mimeType,
-                        );
+                    audioUrl =
+                        await ref.read(dicoRepositoryProvider).uploadAudioBytes(
+                              bytes: capturedRecording.bytes,
+                              fileName: capturedRecording.fileName,
+                              mimeType: capturedRecording.mimeType,
+                            );
                   }
                 }
 
@@ -271,14 +277,16 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                       langue: langue,
                       audioUrl: audioUrl,
                       audioDurationMs: recordingDuration.inMilliseconds,
-                      statut: 'valide',
+                      statut: 'en_attente',
                     );
 
                 if (!sheetContext.mounted) return;
                 Navigator.pop(sheetContext);
                 ScaffoldMessenger.of(context).showSnackBar(
                   const SnackBar(
-                    content: Text('Expression publiee dans Expressions locales.'),
+                    content: Text(
+                      'Merci pour votre contribution. Votre expression sera verifiee avant publication.',
+                    ),
                   ),
                 );
               } catch (error) {
@@ -307,11 +315,12 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                   children: [
                     const Text(
                       'Ajouter une expression',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
+                      style:
+                          TextStyle(fontSize: 18, fontWeight: FontWeight.w800),
                     ),
                     const SizedBox(height: 8),
                     const Text(
-                      'Ajoute le mot, sa traduction et, si tu veux, un vocal nettoye avec reduction du bruit.',
+                      'Aidez quelqu\'un à comprendre une langue aujoud\'hui,.',
                       style: TextStyle(color: Colors.white70, height: 1.4),
                     ),
                     const SizedBox(height: 16),
@@ -324,7 +333,8 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                     TextField(
                       controller: traductionCtrl,
                       textInputAction: TextInputAction.done,
-                      decoration: const InputDecoration(labelText: 'Traduction'),
+                      decoration:
+                          const InputDecoration(labelText: 'Traduction'),
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
@@ -334,14 +344,17 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                         DropdownMenuItem(value: 'fon', child: Text('Fon')),
                         DropdownMenuItem(value: 'nago', child: Text('Nago')),
                         DropdownMenuItem(value: 'mina', child: Text('Mina')),
-                        DropdownMenuItem(value: 'sahoue', child: Text('Sahoue')),
-                        DropdownMenuItem(value: 'bariba', child: Text('Bariba')),
+                        DropdownMenuItem(
+                            value: 'sahoue', child: Text('Sahoue')),
+                        DropdownMenuItem(
+                            value: 'bariba', child: Text('Bariba')),
                         DropdownMenuItem(value: 'dendi', child: Text('Dendi')),
                         DropdownMenuItem(value: 'adja', child: Text('Adja')),
                       ],
                       onChanged: isSubmitting
                           ? null
-                          : (value) => setModalState(() => langue = value ?? 'fon'),
+                          : (value) =>
+                              setModalState(() => langue = value ?? 'fon'),
                     ),
                     const SizedBox(height: 16),
                     Container(
@@ -351,7 +364,8 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                         color: Colors.white.withValues(alpha: 0.03),
                         borderRadius: BorderRadius.circular(18),
                         border: Border.all(
-                          color: isRecording ? AppTheme.primary : Colors.white10,
+                          color:
+                              isRecording ? AppTheme.primary : Colors.white10,
                         ),
                       ),
                       child: Column(
@@ -360,7 +374,9 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                           Row(
                             children: [
                               Icon(
-                                isRecording ? Icons.mic : Icons.keyboard_voice_outlined,
+                                isRecording
+                                    ? Icons.mic
+                                    : Icons.keyboard_voice_outlined,
                                 color: isRecording
                                     ? AppTheme.primary
                                     : Colors.white70,
@@ -392,8 +408,8 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                           const SizedBox(height: 12),
                           Text(
                             hasRecording
-                                ? 'Le vocal sera visible et lisible par tous les utilisateurs.'
-                                : 'Prononce le mot ou l expression dans la langue choisie, puis sa traduction.',
+                                ? 'Le vocal aidera les utilisateurs a mieux prononcer cette expression.'
+                                : 'Ajoute une prononciation claire pour faciliter l apprentissage.',
                             style: const TextStyle(
                               color: Colors.white70,
                               height: 1.4,
@@ -411,31 +427,34 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                                         ? () => stopRecording(setModalState)
                                         : () => startRecording(setModalState),
                                 icon: Icon(
-                                  isRecording ? Icons.stop_circle_outlined : Icons.mic,
+                                  isRecording
+                                      ? Icons.stop_circle_outlined
+                                      : Icons.mic,
                                 ),
                                 label: Text(
-                                  isRecording ? 'Arreter le vocal' : 'Demarrer le vocal',
+                                  isRecording ? 'Arrêter' : 'Demarrer',
                                 ),
                               ),
                               OutlinedButton.icon(
-                                onPressed:
-                                    hasRecording && !isSubmitting && !isRecording
-                                        ? () => togglePreview(setModalState)
-                                        : null,
+                                onPressed: hasRecording &&
+                                        !isSubmitting &&
+                                        !isRecording
+                                    ? () => togglePreview(setModalState)
+                                    : null,
                                 icon: Icon(
                                   isPreviewPlaying
                                       ? Icons.pause_circle_outline
                                       : Icons.play_circle_outline,
                                 ),
                                 label: Text(
-                                  isPreviewPlaying ? 'Stop pre-ecoute' : 'Ecouter',
+                                  isPreviewPlaying ? 'Pré-écoute' : 'Ecouter',
                                 ),
                               ),
                               OutlinedButton.icon(
-                                onPressed:
-                                    (hasRecording || isRecording) && !isSubmitting
-                                        ? () => discardRecording(setModalState)
-                                        : null,
+                                onPressed: (hasRecording || isRecording) &&
+                                        !isSubmitting
+                                    ? () => discardRecording(setModalState)
+                                    : null,
                                 icon: const Icon(Icons.delete_outline),
                                 label: const Text('Supprimer'),
                               ),
@@ -479,6 +498,7 @@ class _DicoPageState extends ConsumerState<DicoPage> {
   Widget build(BuildContext context) {
     final selectedFilter = ref.watch(dicoFilterProvider);
     final dicoAsync = ref.watch(dicoEntriesProvider);
+    final languageStatsAsync = ref.watch(dicoLanguageStatsProvider);
     const filters = [
       'tout',
       'fon',
@@ -491,14 +511,14 @@ class _DicoPageState extends ConsumerState<DicoPage> {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: const Text('Expressions locales')),
+      appBar: AppBar(title: const Text('Mes langues locales')),
       body: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const Text(
-              'Expressions locales · Fon · Nago · Mina · Sahoue · Bariba · Dendi · Adja',
+              'Choisissez une langue et ajoutez une expression locale.',
               style: TextStyle(color: Colors.white54),
             ),
             const SizedBox(height: 16),
@@ -526,6 +546,20 @@ class _DicoPageState extends ConsumerState<DicoPage> {
               ),
             ),
             const SizedBox(height: 16),
+            languageStatsAsync.when(
+              loading: () => const SizedBox(
+                height: 84,
+                child: Center(
+                  child: CircularProgressIndicator(color: AppTheme.primary),
+                ),
+              ),
+              error: (_, __) => const SizedBox.shrink(),
+              data: (stats) => _LanguageStatsStrip(
+                stats: stats,
+                selectedFilter: selectedFilter,
+              ),
+            ),
+            const SizedBox(height: 16),
             Expanded(
               child: dicoAsync.when(
                 loading: () => const Center(
@@ -548,7 +582,8 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                     itemBuilder: (_, index) {
                       final entry = entries[index];
                       final id = (entry['id'] ?? '').toString();
-                      final audioUrl = (entry['audioUrl'] ?? '').toString().trim();
+                      final audioUrl =
+                          (entry['audioUrl'] ?? '').toString().trim();
                       final hasAudio = audioUrl.isNotEmpty;
 
                       return Container(
@@ -574,7 +609,8 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                                   const SizedBox(height: 6),
                                   Text(
                                     (entry['traduction'] ?? '').toString(),
-                                    style: const TextStyle(color: Colors.white70),
+                                    style:
+                                        const TextStyle(color: Colors.white70),
                                   ),
                                   const SizedBox(height: 8),
                                   Wrap(
@@ -590,7 +626,8 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                                           color: AppTheme.primary.withValues(
                                             alpha: 0.15,
                                           ),
-                                          borderRadius: BorderRadius.circular(999),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
                                         ),
                                         child: Text(
                                           (entry['langue'] ?? '')
@@ -608,11 +645,15 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                                           vertical: 4,
                                         ),
                                         decoration: BoxDecoration(
-                                          color: Colors.white.withValues(alpha: 0.05),
-                                          borderRadius: BorderRadius.circular(999),
+                                          color: Colors.white
+                                              .withValues(alpha: 0.05),
+                                          borderRadius:
+                                              BorderRadius.circular(999),
                                         ),
                                         child: Text(
-                                          hasAudio ? 'Vocal dispo' : 'Sans vocal',
+                                          hasAudio
+                                              ? 'Vocal dispo'
+                                              : 'Sans vocal',
                                           style: TextStyle(
                                             color: hasAudio
                                                 ? Colors.white
@@ -627,14 +668,17 @@ class _DicoPageState extends ConsumerState<DicoPage> {
                               ),
                             ),
                             IconButton(
-                              onPressed: hasAudio ? () => _toggleAudio(entry) : null,
+                              onPressed:
+                                  hasAudio ? () => _toggleAudio(entry) : null,
                               icon: Icon(
                                 hasAudio
                                     ? _playingId == id
                                         ? Icons.pause_circle_filled
                                         : Icons.play_circle_fill
                                     : Icons.mic_off_outlined,
-                                color: hasAudio ? AppTheme.primary : Colors.white24,
+                                color: hasAudio
+                                    ? AppTheme.primary
+                                    : Colors.white24,
                                 size: 32,
                               ),
                             ),
@@ -657,6 +701,92 @@ class _DicoPageState extends ConsumerState<DicoPage> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _LanguageStatsStrip extends StatelessWidget {
+  final List<DicoLanguageStats> stats;
+  final String selectedFilter;
+
+  const _LanguageStatsStrip({
+    required this.stats,
+    required this.selectedFilter,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    if (stats.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final visibleStats = selectedFilter == 'tout'
+        ? stats.take(5).toList()
+        : stats.where((item) => item.code == selectedFilter).take(1).toList();
+    if (visibleStats.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return SizedBox(
+      height: 96,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        itemCount: visibleStats.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 10),
+        itemBuilder: (_, index) {
+          final item = visibleStats[index];
+          return Container(
+            width: 176,
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.surface,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.white10),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        item.code.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w900,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      item.score.toStringAsFixed(1),
+                      style: const TextStyle(
+                        color: AppTheme.primary,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Text(
+                  '${item.translationsCount} traductions',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white70),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${item.contributorsCount} contributeurs - ${item.audiosCount} vocaux',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white54, fontSize: 12),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

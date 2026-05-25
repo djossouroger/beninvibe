@@ -10,6 +10,7 @@ import '../../features/wallet/presentation/pages/wallet_page.dart';
 import '../../features/dico/presentation/pages/dico_page.dart';
 import '../../features/annonces/presentation/pages/annonces_page.dart';
 import '../../features/admin/presentation/pages/admin_dashboard_page.dart';
+import '../../features/settings/presentation/pages/settings_page.dart';
 import '../providers/auth_provider.dart';
 import '../../features/main/main_scaffold.dart';
 
@@ -18,8 +19,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
   final isAdmin = ref.watch(isAdminProvider);
 
   return GoRouter(
-    initialLocation: '/splash',
+    initialLocation: '/feed',
     redirect: (context, state) {
+      if (authState.isLoading || authState.isRefreshing) {
+        return null;
+      }
+
       final isLoggedIn = authState.valueOrNull != null;
       final location = state.matchedLocation;
       final isOnAuth = location == '/login' ||
@@ -27,6 +32,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           location == '/splash';
       final isProtectedRoute = location == '/upload' ||
           location == '/wallet' ||
+          location == '/settings' ||
           location.startsWith('/admin');
 
       if (!isLoggedIn && isProtectedRoute) return '/login';
@@ -54,6 +60,7 @@ final appRouterProvider = Provider<GoRouter>((ref) {
           GoRoute(path: '/upload', builder: (_, __) => const UploadPage()),
           GoRoute(path: '/dico', builder: (_, __) => const DicoPage()),
           GoRoute(path: '/annonces', builder: (_, __) => const AnnoncesPage()),
+          GoRoute(path: '/settings', builder: (_, __) => const SettingsPage()),
           GoRoute(
               path: '/profile/:uid',
               builder: (_, state) =>

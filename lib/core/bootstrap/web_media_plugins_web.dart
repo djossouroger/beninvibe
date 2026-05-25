@@ -9,7 +9,6 @@ Future<void> ensureWebMediaPluginsRegistered() async {
 
   AudioplayersPlugin.registerWith(webPluginRegistrar);
   RecordPluginWeb.registerWith(webPluginRegistrar);
-  webPluginRegistrar.registerMessageHandler();
 
   _registered = true;
 }

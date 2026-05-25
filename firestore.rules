@@ -1,0 +1,190 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function currentUserDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+
+    function isAdmin() {
+      return signedIn() && currentUserDoc().data.isAdmin == true;
+    }
+
+    function activeVideo() {
+      return resource.data.isActive == true;
+    }
+
+    function activeAnnonce() {
+      return resource.data.statut == 'active';
+    }
+
+    function keepsAnnonceBoostUnchanged() {
+      return request.resource.data.isBoosted == resource.data.isBoosted &&
+        request.resource.data.boostExpiryDate == resource.data.boostExpiryDate;
+    }
+
+    function canCreditReferral(uid) {
+      let linkId = request.auth.uid + "_" + uid;
+      return signedIn() &&
+        request.auth.uid != uid &&
+        request.resource.data.diff(resource.data).changedKeys().hasOnly(['pointsParrainage']) &&
+        request.resource.data.pointsParrainage == (resource.data.pointsParrainage + 100) &&
+        existsAfter(/databases/$(database)/documents/parrainages/$(linkId)) &&
+        getAfter(/databases/$(database)/documents/parrainages/$(linkId)).data.parrainId == uid &&
+        getAfter(/databases/$(database)/documents/parrainages/$(linkId)).data.filleulId == request.auth.uid;
+    }
+
+    function canReceiveFollowerCount(uid) {
+      return signedIn() &&
+        request.auth.uid != uid &&
+        request.resource.data.diff(resource.data).changedKeys().hasOnly(['followersCount']) &&
+        request.resource.data.followersCount is int &&
+        request.resource.data.followersCount >= 0 &&
+        (
+          request.resource.data.followersCount == resource.data.followersCount + 1 ||
+          request.resource.data.followersCount == resource.data.followersCount - 1
+        );
+    }
+
+    match /users/{uid} {
+      allow read: if true;
+      allow create: if isOwner(uid) || isAdmin();
+      allow update: if isOwner(uid) ||
+        isAdmin() ||
+        canCreditReferral(uid) ||
+        canReceiveFollowerCount(uid);
+      allow delete: if isAdmin();
+
+      match /following/{targetUid} {
+        allow read: if true;
+        allow create, delete: if isOwner(uid);
+        allow update: if false;
+      }
+
+      match /followers/{followerUid} {
+        allow read: if true;
+        allow create, delete: if signedIn() && request.auth.uid == followerUid;
+        allow update: if false;
+      }
+    }
+
+    match /videos/{videoId} {
+      allow read: if activeVideo() || (signedIn() && (resource.data.uid == request.auth.uid || isAdmin()));
+      allow create: if signedIn() &&
+        request.resource.data.uid == request.auth.uid &&
+        request.resource.data.isBoosted != true;
+      allow update, delete: if signedIn() && (resource.data.uid == request.auth.uid || isAdmin());
+
+      match /likes/{uid} {
+        allow read: if true;
+        allow create: if isOwner(uid);
+        allow delete: if isOwner(uid) || isAdmin() || get(/databases/$(database)/documents/videos/$(videoId)).data.uid == request.auth.uid;
+        allow update: if false;
+      }
+
+      match /views/{viewerId} {
+        allow read, delete: if signedIn() && (
+          isAdmin() ||
+          get(/databases/$(database)/documents/videos/$(videoId)).data.uid == request.auth.uid
+        );
+        allow create: if request.resource.data.viewerId == viewerId;
+        allow update: if false;
+      }
+
+      match /comments/{commentId} {
+        allow read: if true;
+        allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+        allow update, delete: if signedIn() && (
+          resource.data.uid == request.auth.uid ||
+          get(/databases/$(database)/documents/videos/$(videoId)).data.uid == request.auth.uid ||
+          isAdmin()
+        );
+
+        match /likes/{uid} {
+          allow read: if true;
+          allow create: if isOwner(uid);
+          allow delete: if isOwner(uid) || isAdmin() || get(/databases/$(database)/documents/videos/$(videoId)).data.uid == request.auth.uid;
+          allow update: if false;
+        }
+      }
+
+      match /shares/{uid} {
+        allow read: if true;
+        allow create: if isOwner(uid);
+        allow delete: if isOwner(uid) || isAdmin();
+        allow update: if false;
+      }
+    }
+
+    match /drafts/{draftId} {
+      allow read, update, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+    }
+
+    match /annonces/{annonceId} {
+      allow read: if activeAnnonce() || (signedIn() && (resource.data.auteurId == request.auth.uid || isAdmin()));
+      allow create: if signedIn() &&
+        request.resource.data.auteurId == request.auth.uid &&
+        request.resource.data.isBoosted != true;
+      allow update: if signedIn() && (
+        isAdmin() ||
+        (resource.data.auteurId == request.auth.uid && keepsAnnonceBoostUnchanged())
+      );
+      allow delete: if signedIn() && (resource.data.auteurId == request.auth.uid || isAdmin());
+    }
+
+    match /ads/{adId} {
+      allow read: if resource.data.isActive == true || isAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /dicoVibe/{entryId} {
+      allow read: if resource.data.statut == 'valide' || isAdmin() || (signedIn() && resource.data.auteurId == request.auth.uid);
+      allow create: if signedIn() && request.resource.data.auteurId == request.auth.uid;
+      allow update, delete: if isAdmin() || (signedIn() && resource.data.auteurId == request.auth.uid);
+    }
+
+    match /dicoLanguageStats/{languageCode} {
+      allow read: if true;
+      allow create, update: if signedIn();
+      allow delete: if isAdmin();
+    }
+
+    match /dicoContributorStats/{uid} {
+      allow read: if true;
+      allow create, update: if isOwner(uid) || isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /parrainages/{parrainageId} {
+      allow read: if isAdmin() || (signedIn() && (
+        resource.data.parrainId == request.auth.uid ||
+        resource.data.filleulId == request.auth.uid
+      ));
+      allow create: if signedIn() && request.resource.data.filleulId == request.auth.uid;
+      allow update, delete: if isAdmin();
+    }
+
+    match /transactions/{transactionId} {
+      allow read: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+      allow create: if signedIn() && (
+        request.resource.data.uid == request.auth.uid ||
+        request.resource.data.counterpartyUid == request.auth.uid
+      );
+      allow update: if isAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow create: if signedIn() && request.resource.data.uid == request.auth.uid;
+      allow read, update, delete: if isAdmin();
+    }
+  }
+}

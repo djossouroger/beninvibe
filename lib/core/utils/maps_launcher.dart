@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 Future<void> launchMapsSearch({
@@ -13,7 +14,9 @@ Future<void> launchMapsSearch({
     'https://www.google.com/maps/search/?api=1&query=$encodedQuery',
   );
 
-  if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+  const mode = kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication;
+
+  if (!await launchUrl(uri, mode: mode)) {
     throw Exception('Ouverture de Google Maps impossible');
   }
 }

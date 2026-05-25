@@ -20,6 +20,14 @@ class UploadRepository {
   static const String _cloudName = 'dlpanhjnh';
   static const String _uploadPreset = 'beninvibe_videos';
 
+  User _requireUser() {
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw Exception('Connexion requise');
+    }
+    return user;
+  }
+
   Future<XFile> _prepareVideoForUpload(XFile videoFile) async {
     if (kIsWeb) return videoFile;
 
@@ -165,7 +173,7 @@ class UploadRepository {
     String languageExpression = '',
     bool publishNow = true,
   }) async {
-    final user = _auth.currentUser!;
+    final user = _requireUser();
     final userDoc = await _db.collection('users').doc(user.uid).get();
     final userData = userDoc.data() ??
         {
@@ -198,11 +206,14 @@ class UploadRepository {
         languageCode: languageCode,
         languageExpression: languageExpression,
       );
+      payload['isBoosted'] = false;
+      payload['boostExpiryDate'] = null;
       batch.set(videoRef, payload);
       if (isAnnouncement) {
         batch.set(_db.collection('annonces').doc(videoRef.id), {
           'videoId': videoRef.id,
           'titre': announcementTitle,
+          'description': description,
           'prix': announcementPrice,
           'categorie': category.toLowerCase(),
           'ville': announcementCity,
@@ -214,6 +225,12 @@ class UploadRepository {
               : sellerWhatsapp.trim(),
           'auteurId': user.uid,
           'auteurUsername': userData['username'] ?? '',
+          'auteurAvatarUrl': userData['avatarUrl'] ?? '',
+          'sellerName': (userData['username'] ?? '').toString().trim().isEmpty
+              ? 'Boutique locale'
+              : '@${(userData['username'] ?? '').toString().trim()}',
+          'isBoosted': false,
+          'boostExpiryDate': null,
           'statut': 'active',
           'createdAt': FieldValue.serverTimestamp(),
         });
@@ -261,19 +278,53 @@ class UploadRepository {
     required String whatsappPhone,
     required String whatsappMessage,
     required String ctaLabel,
+    String announcementTitle = '',
+    int announcementPrice = 0,
+    String announcementCity = '',
+    String announcementDistrict = '',
+    String sellerWhatsapp = '',
   }) async {
-    await _db.collection('videos').doc(videoId).update({
+    final payload = {
       'description': description.trim(),
       'category': category,
       'isProductVideo': isProductVideo,
       'whatsappPhone': whatsappPhone.trim(),
       'whatsappMessage': whatsappMessage.trim(),
       'ctaLabel': ctaLabel.trim().isEmpty ? 'Acheter sur WhatsApp' : ctaLabel.trim(),
-    });
+      'announcementTitle': announcementTitle.trim(),
+      'announcementPrice': announcementPrice,
+      'announcementCity': announcementCity.trim(),
+      'announcementDistrict': announcementDistrict.trim(),
+      'sellerWhatsapp': sellerWhatsapp.trim(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
+
+    final batch = _db.batch();
+    final videoRef = _db.collection('videos').doc(videoId);
+    batch.update(videoRef, payload);
+
+    final annonceRef = _db.collection('annonces').doc(videoId);
+    final annonceDoc = await annonceRef.get();
+    if (annonceDoc.exists) {
+      batch.update(annonceRef, {
+        'titre': announcementTitle.trim(),
+        'description': description.trim(),
+        'prix': announcementPrice,
+        'categorie': category.toLowerCase(),
+        'ville': announcementCity.trim(),
+        'quartier': announcementDistrict.trim(),
+        'whatsapp': sellerWhatsapp.trim().isEmpty
+            ? whatsappPhone.trim()
+            : sellerWhatsapp.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    await batch.commit();
   }
 
   Future<void> deleteVideo(String videoId) async {
-    final uid = _auth.currentUser!.uid;
+    final uid = _requireUser().uid;
     final videoRef = _db.collection('videos').doc(videoId);
     final videoDoc = await videoRef.get();
     final data = videoDoc.data() ?? {};
@@ -291,7 +342,7 @@ class UploadRepository {
   }
 
   Future<void> moveVideoToDraft(String videoId) async {
-    final uid = _auth.currentUser!.uid;
+    final uid = _requireUser().uid;
     final videoDoc = await _db.collection('videos').doc(videoId).get();
     final data = videoDoc.data();
     if (!videoDoc.exists || data == null) return;
@@ -333,7 +384,7 @@ class UploadRepository {
   }
 
   Future<void> publishDraft(String draftId) async {
-    final uid = _auth.currentUser!.uid;
+    final uid = _requireUser().uid;
     final draftDoc = await _db.collection('drafts').doc(draftId).get();
     final draft = draftDoc.data();
     if (!draftDoc.exists || draft == null) return;
@@ -374,11 +425,14 @@ class UploadRepository {
       'originalVideoId': null,
       'originalOwnerUid': uid,
       'createdAt': FieldValue.serverTimestamp(),
+      'isBoosted': draft['isBoosted'] ?? false,
+      'boostExpiryDate': draft['boostExpiryDate'],
     });
     if (draft['isAnnouncement'] == true) {
       batch.set(_db.collection('annonces').doc(videoRef.id), {
         'videoId': videoRef.id,
         'titre': draft['announcementTitle'] ?? '',
+        'description': draft['description'] ?? '',
         'prix': draft['announcementPrice'] ?? 0,
         'categorie': (draft['category'] ?? 'autre').toString().toLowerCase(),
         'ville': draft['announcementCity'] ?? '',
@@ -388,6 +442,12 @@ class UploadRepository {
         'whatsapp': draft['sellerWhatsapp'] ?? draft['whatsappPhone'] ?? '',
         'auteurId': uid,
         'auteurUsername': draft['username'] ?? '',
+        'auteurAvatarUrl': draft['avatarUrl'] ?? '',
+        'sellerName': (draft['username'] ?? '').toString().trim().isEmpty
+            ? 'Boutique locale'
+            : '@${(draft['username'] ?? '').toString().trim()}',
+        'isBoosted': false,
+        'boostExpiryDate': null,
         'statut': 'active',
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -407,6 +467,11 @@ class UploadRepository {
     required String whatsappPhone,
     required String whatsappMessage,
     required String ctaLabel,
+    String announcementTitle = '',
+    int announcementPrice = 0,
+    String announcementCity = '',
+    String announcementDistrict = '',
+    String sellerWhatsapp = '',
   }) async {
     await _db.collection('drafts').doc(draftId).update({
       'description': description.trim(),
@@ -415,6 +480,11 @@ class UploadRepository {
       'whatsappPhone': whatsappPhone.trim(),
       'whatsappMessage': whatsappMessage.trim(),
       'ctaLabel': ctaLabel.trim().isEmpty ? 'Acheter sur WhatsApp' : ctaLabel.trim(),
+      'announcementTitle': announcementTitle.trim(),
+      'announcementPrice': announcementPrice,
+      'announcementCity': announcementCity.trim(),
+      'announcementDistrict': announcementDistrict.trim(),
+      'sellerWhatsapp': sellerWhatsapp.trim(),
       'updatedAt': FieldValue.serverTimestamp(),
     });
   }
@@ -428,7 +498,7 @@ class UploadRepository {
   }
 
   Future<void> repostVideo(VideoModel video) async {
-    final user = _auth.currentUser!;
+    final user = _requireUser();
     final userDoc = await _db.collection('users').doc(user.uid).get();
     final userData = userDoc.data() ??
         {

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -7,7 +9,7 @@ import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
 
-import '../../../../core/constants/app_constants.dart';
+import '../../../../core/bootstrap/web_user_gesture.dart';
 import '../../../../core/providers/auth_provider.dart';
 import '../../../../core/providers/playback_settings_provider.dart';
 import '../../../../core/services/video_preload_service.dart';
@@ -41,8 +43,6 @@ class VideoPlayerItem extends ConsumerStatefulWidget {
 }
 
 class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
-  static bool _webAudioUnlocked = false;
-  static bool _webNeedsAudioGesture = false;
   static bool _globalSoundEnabled = true;
 
   VideoPlayerController? _controller;
@@ -59,11 +59,19 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
   @override
   void initState() {
     super.initState();
+    webMediaUserGestureUnlocked.addListener(_onWebMediaUserGesture);
     _syncGlobalSoundPreference();
     if (widget.isActive) {
       _initVideo();
     }
     _warmNextVideoIfNeeded();
+  }
+
+  void _onWebMediaUserGesture() {
+    if (!webMediaUserGestureUnlocked.value) return;
+    if (!mounted || !kIsWeb || !widget.isActive) return;
+    if (!_globalSoundEnabled || !_isMuted) return;
+    unawaited(_enableSoundFromGesture());
   }
 
   @override
@@ -87,8 +95,13 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
     }
 
     if (widget.isActive && _controller?.value.isInitialized == true) {
-      _applyVolume();
-      _playVideo();
+      final becameActive = !oldWidget.isActive;
+      if (becameActive) {
+        unawaited(_prepareActiveWebPlayback());
+      } else {
+        unawaited(_applyVolume());
+        unawaited(_playVideo());
+      }
       _registerViewOnce();
     }
 
@@ -118,10 +131,11 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
 
     await controller.initialize();
     await controller.setLooping(true);
-    await _applyVolume();
     if (widget.isActive) {
-      await _playVideo();
+      await _prepareActiveWebPlayback();
       _registerViewOnce();
+    } else {
+      await _applyVolume();
     }
     controller.addListener(_onVideoStateChanged);
     if (mounted) {
@@ -154,7 +168,10 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
   void _registerViewOnce() {
     if (_viewRegistered) return;
     _viewRegistered = true;
-    ref.read(feedRepositoryProvider).registerView(widget.video.id);
+    ref
+        .read(feedRepositoryProvider)
+        .registerView(widget.video.id)
+        .catchError((_) {});
   }
 
   void _warmNextVideoIfNeeded() {
@@ -203,6 +220,7 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
 
   @override
   void dispose() {
+    webMediaUserGestureUnlocked.removeListener(_onWebMediaUserGesture);
     _controller?.removeListener(_onVideoStateChanged);
     _controller?.dispose();
     super.dispose();
@@ -214,25 +232,30 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
     await controller.setVolume(_isMuted ? 0 : 1);
   }
 
+  Future<void> _prepareActiveWebPlayback() async {
+    _syncGlobalSoundPreference();
+    final controller = _controller;
+    if (controller == null || !controller.value.isInitialized) return;
+    await _applyVolume();
+    await _playVideo();
+  }
+
   Future<void> _playVideo() async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
 
     try {
       await controller.play();
-      if (kIsWeb && !_isMuted) {
-        _webAudioUnlocked = true;
-        _webNeedsAudioGesture = false;
-      }
+      if (kIsWeb && !_isMuted) {}
     } catch (_) {
       if (!kIsWeb || _isMuted) return;
 
       // Browsers often block autoplay with sound until a user gesture.
-      setState(() => _isMuted = true);
-      _globalSoundEnabled = false;
-      _webNeedsAudioGesture = true;
-      await _applyVolume();
-      await controller.play();
+      if (mounted) setState(() => _isMuted = true);
+      await controller.setVolume(0);
+      try {
+        await controller.play();
+      } catch (_) {}
     }
   }
 
@@ -241,8 +264,6 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
     if (controller == null || !controller.value.isInitialized) return;
 
     setState(() => _isMuted = false);
-    _webAudioUnlocked = true;
-    _webNeedsAudioGesture = false;
     _globalSoundEnabled = true;
     await _applyVolume();
     await controller.play();
@@ -252,8 +273,8 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized) return;
 
-    if (kIsWeb && _isMuted && _webNeedsAudioGesture) {
-      _enableSoundFromGesture();
+    if (kIsWeb && _isMuted && _globalSoundEnabled) {
+      unawaited(_enableSoundFromGesture());
       return;
     }
 
@@ -276,33 +297,6 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
     return n.toString();
   }
 
-  Future<void> _sendGift() async {
-    try {
-      await ref.read(feedRepositoryProvider).sendGift(
-            videoId: widget.video.id,
-            receiverUid: widget.video.uid,
-            receiverUsername: widget.video.username,
-          );
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            '${AppConstants.coinsPerGift} coins envoyes a @${widget.video.username}',
-          ),
-          backgroundColor: AppTheme.secondary,
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('$e'),
-          backgroundColor: AppTheme.error,
-        ),
-      );
-    }
-  }
-
   Future<void> _openShareSheet() async {
     final description = widget.video.description.trim();
     final shareText = description.isEmpty
@@ -313,9 +307,15 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
 
     Future<void> launchExternal(String rawUrl) async {
       final uri = Uri.parse(rawUrl);
-      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      const mode =
+          kIsWeb ? LaunchMode.platformDefault : LaunchMode.externalApplication;
+      if (!await launchUrl(uri, mode: mode)) {
         throw Exception('Partage impossible');
       }
+    }
+
+    Future<void> registerShareSuccess() async {
+      await ref.read(feedRepositoryProvider).registerShare(widget.video.id);
     }
 
     if (!mounted) return;
@@ -349,6 +349,7 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                     onTap: () async {
                       Navigator.pop(context);
                       await launchExternal('https://wa.me/?text=$encodedText');
+                      await registerShareSuccess();
                     },
                   ),
                   _ShareOption(
@@ -356,7 +357,9 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                     label: 'Telegram',
                     onTap: () async {
                       Navigator.pop(context);
-                      await launchExternal('https://t.me/share/url?url=$encodedUrl&text=$encodedText');
+                      await launchExternal(
+                          'https://t.me/share/url?url=$encodedUrl&text=$encodedText');
+                      await registerShareSuccess();
                     },
                   ),
                   _ShareOption(
@@ -364,7 +367,9 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                     label: 'Facebook',
                     onTap: () async {
                       Navigator.pop(context);
-                      await launchExternal('https://www.facebook.com/sharer/sharer.php?u=$encodedUrl');
+                      await launchExternal(
+                          'https://www.facebook.com/sharer/sharer.php?u=$encodedUrl');
+                      await registerShareSuccess();
                     },
                   ),
                   _ShareOption(
@@ -376,6 +381,7 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                       );
                       if (!context.mounted) return;
                       Navigator.pop(context);
+                      await registerShareSuccess();
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(content: Text('Lien copie')),
                       );
@@ -387,6 +393,7 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                     onTap: () async {
                       Navigator.pop(context);
                       await Share.share(shareText);
+                      await registerShareSuccess();
                     },
                   ),
                 ],
@@ -407,10 +414,8 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
     final likeCache = ref.watch(likedVideosCacheProvider);
     final hasCommented = ref.watch(videoHasCommentedProvider(widget.video.id));
     final followingCache = ref.watch(followingCacheProvider);
-    final isFollowing = ref.watch(videoCreatorFollowedProvider(resolvedVideo.uid));
-    final isFollowedBy = ref.watch(
-      videoCreatorFollowedByProvider(resolvedVideo.uid),
-    );
+    final isFollowing =
+        ref.watch(videoCreatorFollowedProvider(resolvedVideo.uid));
     final isMine = currentUid == resolvedVideo.uid;
     final showFollowButton = !isMine;
     final cachedLiked = likeCache[widget.video.id];
@@ -422,13 +427,9 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
         _likedOverride == (isLiked.valueOrNull ?? false) &&
         _likesCountOverride == resolvedVideo.likesCount;
     final cachedFollowing = followingCache[resolvedVideo.uid];
-    final effectiveIsFollowing =
-        _followingOverride ??
+    final effectiveIsFollowing = _followingOverride ??
         cachedFollowing ??
         (isFollowing.valueOrNull ?? false);
-    final relationshipLabel = effectiveIsFollowing
-        ? 'Abonne'
-        : ((isFollowedBy.valueOrNull ?? false) ? 'Suivre en retour' : 'Suivre');
     final username = resolvedVideo.username.trim();
     final avatarInitial = username.isEmpty ? '?' : username[0].toUpperCase();
 
@@ -544,13 +545,14 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                 if (resolvedVideo.isAnnouncement)
                   Container(
                     margin: const EdgeInsets.only(bottom: 10),
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: const Color(0xFFFF4F5E),
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: const Text(
-                      'Annonce quartier',
+                      'Annonce locale',
                       style: TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
@@ -559,14 +561,15 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                   ),
                 if (_showLanguageBadge && resolvedVideo.languageCode.isNotEmpty)
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                     decoration: BoxDecoration(
                       color: Colors.black54,
                       borderRadius: BorderRadius.circular(999),
                       border: Border.all(color: Colors.white24),
                     ),
                     child: Text(
-                      '${resolvedVideo.languageCode.toUpperCase()} · ${resolvedVideo.languageExpression}',
+                      '${resolvedVideo.languageCode.toUpperCase()} - ${resolvedVideo.languageExpression}',
                       style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.w700,
@@ -577,17 +580,114 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
             ),
           ),
           Positioned(
-            right: 12,
+            right: 10,
             bottom: 110,
             child: Column(
               children: [
+                GestureDetector(
+                  onTap: () => context.go('/profile/${resolvedVideo.uid}'),
+                  child: Stack(
+                    clipBehavior: Clip.none,
+                    alignment: Alignment.bottomCenter,
+                    children: [
+                      CircleAvatar(
+                        radius: 22,
+                        backgroundColor: AppTheme.primary,
+                        backgroundImage: resolvedVideo.avatarUrl.isNotEmpty
+                            ? NetworkImage(resolvedVideo.avatarUrl)
+                            : null,
+                        child: resolvedVideo.avatarUrl.isEmpty
+                            ? Text(
+                                avatarInitial,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              )
+                            : null,
+                      ),
+                      if (showFollowButton && !effectiveIsFollowing)
+                        Positioned(
+                          bottom: -8,
+                          child: GestureDetector(
+                            onTap: _followBusy
+                                ? null
+                                : () async {
+                                    if (!requireSignedIn(
+                                      context,
+                                      message:
+                                          'Connecte-toi pour suivre ce createur.',
+                                    )) {
+                                      return;
+                                    }
+                                    setState(() => _followBusy = true);
+                                    final previousFollowing =
+                                        effectiveIsFollowing;
+                                    try {
+                                      setState(() => _followingOverride = true);
+                                      ref
+                                          .read(followingCacheProvider.notifier)
+                                          .setFollowingState(
+                                            resolvedVideo.uid,
+                                            true,
+                                          );
+                                      await ref
+                                          .read(profileRepositoryProvider)
+                                          .toggleFollow(resolvedVideo.uid);
+                                    } catch (error) {
+                                      if (!mounted) return;
+                                      setState(
+                                        () => _followingOverride =
+                                            previousFollowing,
+                                      );
+                                      ref
+                                          .read(followingCacheProvider.notifier)
+                                          .setFollowingState(
+                                            resolvedVideo.uid,
+                                            previousFollowing,
+                                          );
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            'Suivi impossible: $error',
+                                          ),
+                                          backgroundColor: AppTheme.error,
+                                        ),
+                                      );
+                                    } finally {
+                                      if (mounted) {
+                                        setState(() => _followBusy = false);
+                                      }
+                                    }
+                                  },
+                            child: Container(
+                              width: 24,
+                              height: 24,
+                              decoration: BoxDecoration(
+                                color: AppTheme.primary,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2,
+                                ),
+                              ),
+                              child: Icon(
+                                _followBusy ? Icons.more_horiz : Icons.add,
+                                color: Colors.white,
+                                size: 15,
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 18),
                 _ActionBtn(
-                  icon: effectiveIsLiked
-                      ? Icons.favorite
-                      : Icons.favorite_border,
-                  color: effectiveIsLiked
-                      ? AppTheme.primary
-                      : Colors.white,
+                  icon:
+                      effectiveIsLiked ? Icons.favorite : Icons.favorite_border,
+                  color: effectiveIsLiked ? AppTheme.primary : Colors.white,
                   label: _formatCount(effectiveLikesCount),
                   onTap: () async {
                     if (!requireSignedIn(
@@ -627,7 +727,7 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                     }
                   },
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 _ActionBtn(
                   icon: Icons.chat_bubble_outline,
                   label: _formatCount(resolvedVideo.commentsCount),
@@ -641,18 +741,13 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                     builder: (_) => CommentSheet(videoId: widget.video.id),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 _ActionBtn(
                   icon: Icons.share_outlined,
                   label: _formatCount(resolvedVideo.sharesCount),
-                  onTap: () async {
-                    await ref
-                        .read(feedRepositoryProvider)
-                        .registerShare(widget.video.id);
-                    await _openShareSheet();
-                  },
+                  onTap: _openShareSheet,
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
                 _ActionBtn(
                   icon: Icons.repeat,
                   label: _formatCount(resolvedVideo.repostsCount),
@@ -677,25 +772,6 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
                           );
                         },
                 ),
-                const SizedBox(height: 20),
-                _ActionBtn(
-                  icon: Icons.monetization_on_outlined,
-                  label: isMine
-                      ? 'Mes gains'
-                      : '${AppConstants.coinsPerGift} coins',
-                  color: AppTheme.gold,
-                  onTap: isMine
-                      ? null
-                      : () {
-                          if (!requireSignedIn(
-                            context,
-                            message: 'Connecte-toi pour envoyer un cadeau.',
-                          )) {
-                            return;
-                          }
-                          _sendGift();
-                        },
-                ),
               ],
             ),
           ),
@@ -706,112 +782,16 @@ class _VideoPlayerItemState extends ConsumerState<VideoPlayerItem> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    GestureDetector(
-                      onTap: () => context.go('/profile/${resolvedVideo.uid}'),
-                      child: Row(
-                        children: [
-                          CircleAvatar(
-                            radius: 20,
-                            backgroundColor: AppTheme.primary,
-                            backgroundImage: resolvedVideo.avatarUrl.isNotEmpty
-                                ? NetworkImage(resolvedVideo.avatarUrl)
-                                : null,
-                            child: resolvedVideo.avatarUrl.isEmpty
-                                ? Text(
-                                    avatarInitial,
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(width: 10),
-                          Text(
-                            '@${username.isEmpty ? 'utilisateur' : username}',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 15,
-                            ),
-                          ),
-                        ],
-                      ),
+                GestureDetector(
+                  onTap: () => context.go('/profile/${resolvedVideo.uid}'),
+                  child: Text(
+                    '@${username.isEmpty ? 'utilisateur' : username}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15,
                     ),
-                    const SizedBox(width: 8),
-                    if (showFollowButton && !effectiveIsFollowing)
-                      GestureDetector(
-                        onTap: _followBusy
-                            ? null
-                            : () async {
-                          if (!requireSignedIn(
-                            context,
-                            message: 'Connecte-toi pour suivre ce createur.',
-                          )) {
-                            return;
-                           }
-                           setState(() => _followBusy = true);
-                           final previousFollowing = effectiveIsFollowing;
-                           try {
-                             setState(() => _followingOverride = true);
-                             ref
-                                 .read(followingCacheProvider.notifier)
-                                 .setFollowingState(resolvedVideo.uid, true);
-                             await ref
-                                 .read(profileRepositoryProvider)
-                                 .toggleFollow(resolvedVideo.uid);
-                           } catch (error) {
-                              if (!mounted) return;
-                              setState(
-                                () => _followingOverride = previousFollowing,
-                              );
-                              ref
-                                  .read(followingCacheProvider.notifier)
-                                  .setFollowingState(
-                                    resolvedVideo.uid,
-                                    previousFollowing,
-                                  );
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                content: Text('Suivi impossible: $error'),
-                                backgroundColor: AppTheme.error,
-                              ),
-                            );
-                          } finally {
-                            if (mounted) {
-                              setState(() => _followBusy = false);
-                            }
-                          }
-                        },
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: effectiveIsFollowing
-                                ? Colors.white12
-                                : AppTheme.primary,
-                            borderRadius: BorderRadius.circular(8),
-                            border: Border.all(
-                              color: effectiveIsFollowing
-                                  ? Colors.white24
-                                  : AppTheme.primary,
-                            ),
-                          ),
-                          child: Text(
-                            _followBusy ? '...' : relationshipLabel,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 11,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                  ),
                 ),
                 const SizedBox(height: 8),
                 if (resolvedVideo.isRepost)
@@ -926,20 +906,20 @@ class _ActionBtn extends StatelessWidget {
       child: Column(
         children: [
           Container(
-            width: 50,
-            height: 50,
+            width: 44,
+            height: 44,
             decoration: BoxDecoration(
               color: Colors.black45,
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: color, size: 26),
+            child: Icon(icon, color: color, size: 23),
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 3),
           Text(
             label,
             style: TextStyle(
               color: color,
-              fontSize: 11,
+              fontSize: 10,
               fontWeight: FontWeight.w700,
             ),
           ),

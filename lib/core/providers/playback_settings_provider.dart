@@ -47,7 +47,7 @@ class PlaybackSettings {
         (item) => item.name == qualityName,
         orElse: () => VideoQualityPreference.normal,
       ),
-      allowDownloads: false,
+      allowDownloads: map['allowDownloads'] == true,
     );
   }
 
@@ -85,6 +85,11 @@ class PlaybackSettingsNotifier extends StateNotifier<PlaybackSettings> {
 
   Future<void> setDefaultQuality(VideoQualityPreference value) async {
     state = state.copyWith(defaultQuality: value);
+    await _persist();
+  }
+
+  Future<void> setAllowDownloads(bool value) async {
+    state = state.copyWith(allowDownloads: value);
     await _persist();
   }
 

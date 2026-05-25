@@ -38,47 +38,60 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
       }
       return;
     }
-    final userDoc = await FirebaseFirestore.instance
-        .collection('users')
-        .doc(user.uid)
-        .get();
+    try {
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(user.uid)
+          .get();
 
-    final batch = FirebaseFirestore.instance.batch();
-    final commentsRef = FirebaseFirestore.instance
-        .collection('videos')
-        .doc(widget.videoId)
-        .collection('comments');
-    final commentRef = commentsRef.doc();
+      final batch = FirebaseFirestore.instance.batch();
+      final commentsRef = FirebaseFirestore.instance
+          .collection('videos')
+          .doc(widget.videoId)
+          .collection('comments');
+      final commentRef = commentsRef.doc();
 
-    batch.set(commentRef, {
-      'uid': user.uid,
-      'username': userDoc.data()?['username'] ?? 'User',
-      'avatarUrl': userDoc.data()?['avatarUrl'] ?? '',
-      'text': text,
-      'likesCount': 0,
-      'repliesCount': 0,
-      'parentCommentId': _replyToCommentId,
-      'createdAt': FieldValue.serverTimestamp(),
-    });
-
-    batch.update(
-      FirebaseFirestore.instance.collection('videos').doc(widget.videoId),
-      {'commentsCount': FieldValue.increment(1)},
-    );
-    if (_replyToCommentId != null) {
-      batch.update(commentsRef.doc(_replyToCommentId), {
-        'repliesCount': FieldValue.increment(1),
+      batch.set(commentRef, {
+        'uid': user.uid,
+        'username': userDoc.data()?['username'] ?? 'User',
+        'avatarUrl': userDoc.data()?['avatarUrl'] ?? '',
+        'text': text,
+        'likesCount': 0,
+        'repliesCount': 0,
+        'parentCommentId': _replyToCommentId,
+        'createdAt': FieldValue.serverTimestamp(),
       });
-    }
 
-    await batch.commit();
-    _ctrl.clear();
-    if (mounted) {
-      setState(() {
-        _sending = false;
-        _replyToCommentId = null;
-        _replyToUsername = null;
-      });
+      batch.update(
+        FirebaseFirestore.instance.collection('videos').doc(widget.videoId),
+        {'commentsCount': FieldValue.increment(1)},
+      );
+      if (_replyToCommentId != null) {
+        batch.update(commentsRef.doc(_replyToCommentId), {
+          'repliesCount': FieldValue.increment(1),
+        });
+      }
+
+      await batch.commit();
+      _ctrl.clear();
+      if (mounted) {
+        setState(() {
+          _replyToCommentId = null;
+          _replyToUsername = null;
+        });
+      }
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Commentaire impossible: $error'),
+          backgroundColor: AppTheme.error,
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _sending = false);
+      }
     }
   }
 
@@ -105,16 +118,29 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
         .collection('comments')
         .doc(commentId);
 
-    final existing = await likeRef.get();
-    final batch = FirebaseFirestore.instance.batch();
-    if (existing.exists) {
-      batch.delete(likeRef);
-      batch.update(commentRef, {'likesCount': FieldValue.increment(-1)});
-    } else {
-      batch.set(likeRef, {'uid': uid, 'createdAt': FieldValue.serverTimestamp()});
-      batch.update(commentRef, {'likesCount': FieldValue.increment(1)});
+    try {
+      final existing = await likeRef.get();
+      final batch = FirebaseFirestore.instance.batch();
+      if (existing.exists) {
+        batch.delete(likeRef);
+        batch.update(commentRef, {'likesCount': FieldValue.increment(-1)});
+      } else {
+        batch.set(
+          likeRef,
+          {'uid': uid, 'createdAt': FieldValue.serverTimestamp()},
+        );
+        batch.update(commentRef, {'likesCount': FieldValue.increment(1)});
+      }
+      await batch.commit();
+    } catch (error) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Action impossible: $error'),
+          backgroundColor: AppTheme.error,
+        ),
+      );
     }
-    await batch.commit();
   }
 
   @override
@@ -157,6 +183,18 @@ class _CommentSheetState extends ConsumerState<CommentSheet> {
                   .orderBy('createdAt', descending: false)
                   .snapshots(),
               builder: (context, snap) {
+                if (snap.hasError) {
+                  return Center(
+                    child: Padding(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'Commentaires indisponibles: ${snap.error}',
+                        style: const TextStyle(color: AppTheme.error),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  );
+                }
                 if (!snap.hasData) {
                   return const Center(
                     child: CircularProgressIndicator(color: AppTheme.primary),

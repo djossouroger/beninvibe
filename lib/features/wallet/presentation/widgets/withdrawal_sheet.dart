@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../../../../core/constants/app_constants.dart';
 import '../../../../core/theme/app_theme.dart';
 import '../../data/wallet_repository.dart';
 
@@ -22,7 +23,7 @@ class _WithdrawalSheetState extends ConsumerState<WithdrawalSheet> {
   Future<void> _withdraw() async {
     if (_numberCtrl.text.trim().length < 8) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Numéro invalide')),
+        const SnackBar(content: Text('Numero invalide')),
       );
       return;
     }
@@ -37,7 +38,7 @@ class _WithdrawalSheetState extends ConsumerState<WithdrawalSheet> {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Demande envoyée ! Traitement sous 24h ✅'),
+            content: Text('Demande envoyee. Traitement sous 24h.'),
             backgroundColor: AppTheme.secondary,
           ),
         );
@@ -45,8 +46,7 @@ class _WithdrawalSheetState extends ConsumerState<WithdrawalSheet> {
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-              content: Text('$e'), backgroundColor: AppTheme.error),
+          SnackBar(content: Text('$e'), backgroundColor: AppTheme.error),
         );
       }
     } finally {
@@ -56,7 +56,7 @@ class _WithdrawalSheetState extends ConsumerState<WithdrawalSheet> {
 
   @override
   Widget build(BuildContext context) {
-    final fcfa = (_coinsToWithdraw * 0.5).toInt();
+    final fcfa = (_coinsToWithdraw * AppConstants.coinsToFCFA).toInt();
     return Container(
       padding: EdgeInsets.fromLTRB(
           24, 24, 24, MediaQuery.of(context).viewInsets.bottom + 24),
@@ -74,23 +74,23 @@ class _WithdrawalSheetState extends ConsumerState<WithdrawalSheet> {
                   fontWeight: FontWeight.w700,
                   fontSize: 18)),
           const SizedBox(height: 20),
-          // Slider coins
-          Text('Coins à retirer : $_coinsToWithdraw 🪙 = $fcfa FCFA',
-              style:
-                  const TextStyle(color: Colors.white70, fontSize: 13)),
+          Text('Coins a retirer: $_coinsToWithdraw = $fcfa FCFA',
+              style: const TextStyle(color: Colors.white70, fontSize: 13)),
           Slider(
             value: _coinsToWithdraw.toDouble(),
-            min: 1000,
+            min: AppConstants.referralConversionThreshold.toDouble(),
             max: widget.availableCoins.toDouble(),
-            divisions: ((widget.availableCoins - 1000) / 100).floor(),
+            divisions: ((widget.availableCoins -
+                        AppConstants.referralConversionThreshold) /
+                    100)
+                .floor()
+                .clamp(1, 1000),
             activeColor: AppTheme.primary,
             inactiveColor: Colors.white12,
-            onChanged: (v) =>
-                setState(() => _coinsToWithdraw = v.toInt()),
+            onChanged: (v) => setState(() => _coinsToWithdraw = v.toInt()),
           ),
           const SizedBox(height: 16),
-          // Opérateur
-          const Text('Opérateur',
+          const Text('Operateur',
               style: TextStyle(color: Colors.white70, fontSize: 13)),
           const SizedBox(height: 8),
           Row(
@@ -103,21 +103,15 @@ class _WithdrawalSheetState extends ConsumerState<WithdrawalSheet> {
                     margin: const EdgeInsets.only(right: 8),
                     padding: const EdgeInsets.symmetric(vertical: 12),
                     decoration: BoxDecoration(
-                      color: selected
-                          ? AppTheme.primary
-                          : AppTheme.surface,
+                      color: selected ? AppTheme.primary : AppTheme.surface,
                       borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                          color: selected
-                              ? AppTheme.primary
-                              : Colors.white12),
+                          color: selected ? AppTheme.primary : Colors.white12),
                     ),
                     child: Text(op,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                            color: selected
-                                ? Colors.white
-                                : Colors.white60,
+                            color: selected ? Colors.white : Colors.white60,
                             fontWeight: FontWeight.w700)),
                   ),
                 ),
@@ -125,7 +119,6 @@ class _WithdrawalSheetState extends ConsumerState<WithdrawalSheet> {
             }).toList(),
           ),
           const SizedBox(height: 16),
-          // Numéro
           TextField(
             controller: _numberCtrl,
             keyboardType: TextInputType.phone,
@@ -148,7 +141,8 @@ class _WithdrawalSheetState extends ConsumerState<WithdrawalSheet> {
             onPressed: _loading ? null : _withdraw,
             child: _loading
                 ? const SizedBox(
-                    height: 20, width: 20,
+                    height: 20,
+                    width: 20,
                     child: CircularProgressIndicator(
                         color: Colors.white, strokeWidth: 2))
                 : Text('Retirer $fcfa FCFA',

@@ -40,9 +40,15 @@ class DicoAudioPlayer {
 
   Future<void> play(String source) async {
     await stop();
+    _audio.muted = false;
     _audio.src = source;
     _audio.load();
-    _audio.play();
+    try {
+      await _audio.play();
+    } catch (_) {
+      // HTML5 audio requires a user gesture on many browsers; caller should
+      // invoke play() from a tap handler.
+    }
   }
 
   Future<void> stop() async {

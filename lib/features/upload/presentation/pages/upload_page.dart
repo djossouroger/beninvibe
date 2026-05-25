@@ -19,9 +19,10 @@ class UploadPage extends ConsumerStatefulWidget {
 class _UploadPageState extends ConsumerState<UploadPage> {
   XFile? _videoFile;
   VideoPlayerController? _previewController;
+  bool _previewLoading = false;
   final _descCtrl = TextEditingController();
   final _whatsAppCtrl = TextEditingController();
-  final _ctaCtrl = TextEditingController(text: 'Acheter sur WhatsApp');
+  final _ctaCtrl = TextEditingController(text: 'Contacter sur WhatsApp');
   final _messageCtrl = TextEditingController(
     text: 'Bonjour, je viens de voir votre produit sur BVibe.',
   );
@@ -48,10 +49,10 @@ class _UploadPageState extends ConsumerState<UploadPage> {
     'Autre',
   ];
   final List<String> _announcementCategories = [
-    'véhicules',
+    'vehicules',
     'immobilier',
     'services',
-    'électroménager',
+    'electromenager',
     'autre',
   ];
 
@@ -65,7 +66,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
 
     final sizeInMB = await picked.length() / (1024 * 1024);
     if (sizeInMB > 20) {
-      setState(() => _error = 'Video trop lourde (max 20MB)');
+      setState(() => _error = 'Video trop lourde (20 MB max)');
       return;
     }
 
@@ -84,18 +85,35 @@ class _UploadPageState extends ConsumerState<UploadPage> {
   }
 
   Future<void> _setVideoPreview(XFile picked) async {
-    final controller = createVideoPreviewController(picked.path);
-    await controller.initialize();
-    await controller.setLooping(true);
-    await controller.play();
-
     final previousController = _previewController;
     setState(() {
       _videoFile = picked;
-      _previewController = controller;
+      _previewController = null;
+      _previewLoading = true;
       _error = null;
     });
     await previousController?.dispose();
+
+    try {
+      final controller = await createVideoPreviewController(picked);
+      await controller.initialize();
+      await controller.setLooping(true);
+      await controller.play();
+      if (!mounted) {
+        await controller.dispose();
+        return;
+      }
+      setState(() {
+        _previewController = controller;
+        _previewLoading = false;
+      });
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _previewLoading = false;
+        _error = 'Aperçu vidéo impossible : $error';
+      });
+    }
   }
 
   Future<void> _upload() async {
@@ -105,7 +123,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
       return;
     }
     if (_isProductVideo && _whatsAppCtrl.text.trim().isEmpty) {
-      setState(() => _error = 'Ajoute un numero WhatsApp pour le bouton achat');
+      setState(() => _error = 'Ajoute un numero WhatsApp');
       return;
     }
     if (_isAnnouncement &&
@@ -141,7 +159,8 @@ class _UploadPageState extends ConsumerState<UploadPage> {
         ctaLabel: _isProductVideo ? _ctaCtrl.text.trim() : '',
         isAnnouncement: _isAnnouncement,
         announcementTitle: _announcementTitleCtrl.text.trim(),
-        announcementPrice: int.tryParse(_announcementPriceCtrl.text.trim()) ?? 0,
+        announcementPrice:
+            int.tryParse(_announcementPriceCtrl.text.trim()) ?? 0,
         announcementCity: _announcementCityCtrl.text.trim(),
         announcementDistrict: _announcementDistrictCtrl.text.trim(),
         sellerWhatsapp: _whatsAppCtrl.text.trim(),
@@ -152,7 +171,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Video publiee !'),
+            content: Text('Video publiee'),
             backgroundColor: AppTheme.secondary,
           ),
         );
@@ -170,7 +189,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
   Future<void> _saveDraft() async {
     if (_videoFile == null) return;
     if (_isProductVideo && _whatsAppCtrl.text.trim().isEmpty) {
-      setState(() => _error = 'Ajoute un numero WhatsApp pour le brouillon produit');
+      setState(() => _error = 'Ajoute un numero WhatsApp');
       return;
     }
 
@@ -198,7 +217,8 @@ class _UploadPageState extends ConsumerState<UploadPage> {
         ctaLabel: _isProductVideo ? _ctaCtrl.text.trim() : '',
         isAnnouncement: _isAnnouncement,
         announcementTitle: _announcementTitleCtrl.text.trim(),
-        announcementPrice: int.tryParse(_announcementPriceCtrl.text.trim()) ?? 0,
+        announcementPrice:
+            int.tryParse(_announcementPriceCtrl.text.trim()) ?? 0,
         announcementCity: _announcementCityCtrl.text.trim(),
         announcementDistrict: _announcementDistrictCtrl.text.trim(),
         sellerWhatsapp: _whatsAppCtrl.text.trim(),
@@ -243,7 +263,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Nouvelle video'),
+        title: const Text('Nouvelle vidéo'),
         leading: IconButton(
           icon: const Icon(Icons.close),
           onPressed: () => context.go('/feed'),
@@ -262,57 +282,130 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                   color: AppTheme.surface,
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
-                    color: _videoFile != null
-                        ? AppTheme.primary
-                        : Colors.white12,
+                    color:
+                        _videoFile != null ? AppTheme.primary : Colors.white12,
                     width: 2,
                   ),
                 ),
-                child: _previewController != null &&
-                        _previewController!.value.isInitialized
-                    ? ClipRRect(
-                        borderRadius: BorderRadius.circular(18),
-                        child: AspectRatio(
-                          aspectRatio: _previewController!.value.aspectRatio,
-                          child: VideoPlayer(_previewController!),
-                        ),
-                      )
-                    : Column(
+                child: _previewLoading
+                    ? const Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Container(
-                            width: 64,
-                            height: 64,
-                            decoration: BoxDecoration(
-                              color: AppTheme.primary.withValues(alpha: 0.15),
-                              borderRadius: BorderRadius.circular(18),
-                            ),
-                            child: const Icon(
-                              Icons.video_library_outlined,
-                              color: AppTheme.primary,
-                              size: 32,
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          const Text(
-                            'Selectionne une video',
-                            style: TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
+                          CircularProgressIndicator(color: AppTheme.primary),
+                          SizedBox(height: 12),
                           Text(
-                            'Max 60 secondes - 20MB',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.4),
-                              fontSize: 12,
-                            ),
+                            'Préparation de l’aperçu...',
+                            style: TextStyle(color: Colors.white70),
                           ),
                         ],
-                      ),
+                      )
+                    : _previewController != null &&
+                            _previewController!.value.isInitialized
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(18),
+                            child: AspectRatio(
+                              aspectRatio:
+                                  _previewController!.value.aspectRatio,
+                              child: VideoPlayer(_previewController!),
+                            ),
+                          )
+                        : _videoFile != null
+                            ? const Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(
+                                    Icons.movie_creation_outlined,
+                                    color: AppTheme.primary,
+                                    size: 44,
+                                  ),
+                                  SizedBox(height: 12),
+                                  Text(
+                                    'Vidéo sélectionnée',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                  SizedBox(height: 6),
+                                  Text(
+                                    'L’aperçu se charge avant publication',
+                                    style: TextStyle(
+                                      color: Colors.white54,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              )
+                            : Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    width: 64,
+                                    height: 64,
+                                    decoration: BoxDecoration(
+                                      color: AppTheme.primary
+                                          .withValues(alpha: 0.15),
+                                      borderRadius: BorderRadius.circular(18),
+                                    ),
+                                    child: const Icon(
+                                      Icons.video_library_outlined,
+                                      color: AppTheme.primary,
+                                      size: 32,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  const Text(
+                                    'Choisir une vidéo',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    '60 secondes - 20 MB max',
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.4),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
               ),
             ),
+            if (_videoFile != null) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: AppTheme.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: AppTheme.primary),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.check_circle,
+                      color: AppTheme.primary,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _previewController != null &&
+                                _previewController!.value.isInitialized
+                            ? 'Vidéo sélectionnée et prête à être lue'
+                            : 'Vidéo sélectionnée, aperçu en préparation',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             if (_previewController != null &&
                 _previewController!.value.isInitialized) ...[
               const SizedBox(height: 12),
@@ -332,7 +425,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        'Apercu avant publication actif. Tu peux relire la video importee avant de la publier.',
+                        'Aperçu disponible',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.75),
                         ),
@@ -413,7 +506,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
               maxLength: 150,
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
-                hintText: 'Decris ta video... #humour #benin',
+                hintText: 'Description courte',
                 hintStyle: const TextStyle(color: Colors.white38),
                 filled: true,
                 fillColor: AppTheme.surface,
@@ -432,7 +525,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
             ),
             const SizedBox(height: 16),
             const Text(
-              'Categorie',
+              'Catégorie',
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
@@ -442,8 +535,9 @@ class _UploadPageState extends ConsumerState<UploadPage> {
             Wrap(
               spacing: 8,
               runSpacing: 8,
-              children: (_isAnnouncement ? _announcementCategories : _categories)
-                  .map((cat) {
+              children:
+                  (_isAnnouncement ? _announcementCategories : _categories)
+                      .map((cat) {
                 final selected = _category == cat;
                 return GestureDetector(
                   onTap: () => setState(() => _category = cat),
@@ -463,9 +557,8 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                       cat,
                       style: TextStyle(
                         color: selected ? Colors.white : Colors.white60,
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.normal,
+                        fontWeight:
+                            selected ? FontWeight.w700 : FontWeight.normal,
                         fontSize: 13,
                       ),
                     ),
@@ -485,20 +578,18 @@ class _UploadPageState extends ConsumerState<UploadPage> {
               activeThumbColor: AppTheme.primary,
               contentPadding: EdgeInsets.zero,
               title: const Text(
-                'Publier comme annonce quartier',
+                'Publier comme annonce',
                 style: TextStyle(color: Colors.white),
               ),
-              subtitle: const Text(
-                'Ajoute cette video dans la section annonces de proximite',
-                style: TextStyle(color: Colors.white54),
-              ),
+              dense: true,
             ),
             if (_isAnnouncement) ...[
               const SizedBox(height: 8),
               TextField(
                 controller: _announcementTitleCtrl,
                 style: const TextStyle(color: Colors.white),
-                decoration: const InputDecoration(labelText: 'Titre de l\'annonce'),
+                decoration:
+                    const InputDecoration(labelText: 'Titre de l\'annonce'),
               ),
               const SizedBox(height: 12),
               TextField(
@@ -529,13 +620,10 @@ class _UploadPageState extends ConsumerState<UploadPage> {
               activeThumbColor: AppTheme.primary,
               contentPadding: EdgeInsets.zero,
               title: const Text(
-                'Activer l\'achat via WhatsApp',
+                'Bouton WhatsApp',
                 style: TextStyle(color: Colors.white),
               ),
-              subtitle: const Text(
-                'Ajoute un bouton de contact direct sous la video',
-                style: TextStyle(color: Colors.white54),
-              ),
+              dense: true,
             ),
             if (_isProductVideo) ...[
               const SizedBox(height: 8),
@@ -546,7 +634,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                 decoration: InputDecoration(
                   hintText: '+22961000000',
                   hintStyle: const TextStyle(color: Colors.white38),
-                  labelText: 'Numero WhatsApp',
+                  labelText: 'Numéro WhatsApp',
                   filled: true,
                   fillColor: AppTheme.surface,
                   border: OutlineInputBorder(
@@ -560,7 +648,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                 controller: _ctaCtrl,
                 style: const TextStyle(color: Colors.white),
                 decoration: InputDecoration(
-                  hintText: 'Acheter sur WhatsApp',
+                  hintText: 'Contacter sur WhatsApp',
                   hintStyle: const TextStyle(color: Colors.white38),
                   labelText: 'Texte du bouton',
                   filled: true,
@@ -579,7 +667,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                 decoration: InputDecoration(
                   hintText: 'Message automatique WhatsApp',
                   hintStyle: const TextStyle(color: Colors.white38),
-                  labelText: 'Message pre-rempli',
+                  labelText: 'Message pré-rempli',
                   filled: true,
                   fillColor: AppTheme.surface,
                   border: OutlineInputBorder(
@@ -591,7 +679,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
             ],
             const SizedBox(height: 8),
             const Text(
-              'Badge langue nationale (optionnel)',
+              'Langue locale',
               style: TextStyle(
                 color: Colors.white,
                 fontWeight: FontWeight.w600,
@@ -617,7 +705,8 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                     selectedColor: AppTheme.primary,
                     backgroundColor: AppTheme.surface,
                     labelStyle: TextStyle(
-                      color: _languageCode == code ? Colors.white : Colors.white70,
+                      color:
+                          _languageCode == code ? Colors.white : Colors.white70,
                     ),
                     onSelected: (_) => setState(() => _languageCode = code),
                   ),
@@ -629,7 +718,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                 controller: _languageExpressionCtrl,
                 style: const TextStyle(color: Colors.white),
                 decoration: const InputDecoration(
-                  labelText: 'Expression a afficher sur le feed',
+                  labelText: 'Expression a afficher',
                 ),
               ),
             ],
@@ -655,7 +744,7 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
                   const Text(
-                    'Upload en cours...',
+                    'Publication en cours...',
                     style: TextStyle(color: Colors.white70),
                   ),
                   Text(
@@ -685,7 +774,8 @@ class _UploadPageState extends ConsumerState<UploadPage> {
               children: [
                 Expanded(
                   child: OutlinedButton(
-                    onPressed: (_uploading || _videoFile == null) ? null : _saveDraft,
+                    onPressed:
+                        (_uploading || _videoFile == null) ? null : _saveDraft,
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       side: const BorderSide(color: Colors.white24),
@@ -702,7 +792,8 @@ class _UploadPageState extends ConsumerState<UploadPage> {
                 const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
-                    onPressed: (_uploading || _videoFile == null) ? null : _upload,
+                    onPressed:
+                        (_uploading || _videoFile == null) ? null : _upload,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.primary,
                       disabledBackgroundColor: Colors.white12,

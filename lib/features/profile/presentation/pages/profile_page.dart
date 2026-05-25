@@ -100,7 +100,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                       if (docs.isEmpty) {
                         return Center(
                           child: Text(
-                            'Aucun element pour le moment',
+                            'Aucun élément pour le moment',
                             style: TextStyle(
                               color: Colors.white.withValues(alpha: 0.55),
                             ),
@@ -124,8 +124,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                 .get(),
                             builder: (context, userSnapshot) {
                               final userData = userSnapshot.data?.data() ?? {};
-                              final username =
-                                  (userData['username'] ?? '').toString().trim();
+                              final username = (userData['username'] ?? '')
+                                  .toString()
+                                  .trim();
                               final avatarUrl =
                                   (userData['avatarUrl'] ?? '').toString();
                               final bio = (userData['bio'] ?? '').toString();
@@ -197,7 +198,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Deconnexion impossible : $e'),
+          content: Text('Déconnexion impossible : $e'),
           backgroundColor: AppTheme.error,
         ),
       );
@@ -269,77 +270,6 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     }
   }
 
-  Future<void> _editProfile(Map<String, dynamic> user) async {
-    final usernameCtrl = TextEditingController(
-      text: (user['username'] ?? '').toString(),
-    );
-    final bioCtrl = TextEditingController(text: (user['bio'] ?? '').toString());
-    final phoneCtrl = TextEditingController(
-      text: (user['phone'] ?? '').toString(),
-    );
-
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (_) => AlertDialog(
-        backgroundColor: AppTheme.surface,
-        title: const Text('Modifier le profil'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: usernameCtrl,
-                decoration: const InputDecoration(labelText: 'Pseudo'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: phoneCtrl,
-                decoration: const InputDecoration(labelText: 'Telephone'),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: bioCtrl,
-                maxLines: 3,
-                decoration: const InputDecoration(labelText: 'Bio'),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Enregistrer'),
-          ),
-        ],
-      ),
-    );
-
-    if (confirmed != true) return;
-
-    setState(() => _busy = true);
-    try {
-      await ref.read(profileRepositoryProvider).updateProfile(
-            username: usernameCtrl.text,
-            bio: bioCtrl.text,
-            phone: phoneCtrl.text,
-          );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Modification impossible : $e'),
-          backgroundColor: AppTheme.error,
-        ),
-      );
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
   Future<void> _showVideoActions({
     required String id,
     required Map<String, dynamic> data,
@@ -354,7 +284,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           children: [
             ListTile(
               leading: const Icon(Icons.edit_outlined, color: Colors.white),
-              title: Text(isDraft ? 'Modifier le brouillon' : 'Modifier le post'),
+              title:
+                  Text(isDraft ? 'Modifier le brouillon' : 'Modifier le post'),
               onTap: () async {
                 Navigator.pop(context);
                 await _editVideo(id: id, data: data, isDraft: isDraft);
@@ -385,7 +316,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             ),
             ListTile(
               leading: const Icon(Icons.delete_outline, color: AppTheme.error),
-              title: Text(isDraft ? 'Supprimer le brouillon' : 'Supprimer le post'),
+              title: Text(
+                  isDraft ? 'Supprimer le brouillon' : 'Supprimer le post'),
               onTap: () async {
                 Navigator.pop(context);
                 setState(() => _busy = true);
@@ -413,15 +345,32 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     required bool isDraft,
   }) async {
     final descCtrl = TextEditingController(text: data['description'] ?? '');
-    final whatsAppCtrl = TextEditingController(text: data['whatsappPhone'] ?? '');
+    final whatsAppCtrl =
+        TextEditingController(text: data['whatsappPhone'] ?? '');
     final ctaCtrl = TextEditingController(
       text: (data['ctaLabel'] ?? 'Acheter sur WhatsApp').toString(),
     );
     final messageCtrl = TextEditingController(
       text: (data['whatsappMessage'] ?? '').toString(),
     );
+    final titleCtrl = TextEditingController(
+      text: (data['announcementTitle'] ?? '').toString(),
+    );
+    final priceCtrl = TextEditingController(
+      text: (data['announcementPrice'] ?? 0).toString(),
+    );
+    final cityCtrl = TextEditingController(
+      text: (data['announcementCity'] ?? '').toString(),
+    );
+    final districtCtrl = TextEditingController(
+      text: (data['announcementDistrict'] ?? '').toString(),
+    );
+    final sellerWhatsappCtrl = TextEditingController(
+      text: (data['sellerWhatsapp'] ?? '').toString(),
+    );
     String category = (data['category'] ?? 'Autre').toString();
     bool isProductVideo = data['isProductVideo'] == true;
+    final isAnnouncement = data['isAnnouncement'] == true;
     final categories = [
       'Humour',
       'Danse',
@@ -450,7 +399,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 const SizedBox(height: 12),
                 DropdownButtonFormField<String>(
                   initialValue: category,
-                  decoration: const InputDecoration(labelText: 'Categorie'),
+                  decoration: const InputDecoration(labelText: 'Catégorie'),
                   items: categories
                       .map((item) => DropdownMenuItem(
                             value: item,
@@ -474,18 +423,52 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 if (isProductVideo) ...[
                   TextField(
                     controller: whatsAppCtrl,
-                    decoration: const InputDecoration(labelText: 'Numero WhatsApp'),
+                    decoration:
+                        const InputDecoration(labelText: 'Numéro WhatsApp'),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: ctaCtrl,
-                    decoration: const InputDecoration(labelText: 'Texte du bouton'),
+                    decoration:
+                        const InputDecoration(labelText: 'Texte du bouton'),
                   ),
                   const SizedBox(height: 12),
                   TextField(
                     controller: messageCtrl,
                     maxLines: 3,
-                    decoration: const InputDecoration(labelText: 'Message pre-rempli'),
+                    decoration:
+                        const InputDecoration(labelText: 'Message pré-rempli'),
+                  ),
+                ],
+                if (isAnnouncement) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: titleCtrl,
+                    decoration:
+                        const InputDecoration(labelText: 'Titre annonce'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: priceCtrl,
+                    keyboardType: TextInputType.number,
+                    decoration: const InputDecoration(labelText: 'Prix'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: cityCtrl,
+                    decoration: const InputDecoration(labelText: 'Ville'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: districtCtrl,
+                    decoration: const InputDecoration(labelText: 'Quartier'),
+                  ),
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: sellerWhatsappCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'WhatsApp vendeur',
+                    ),
                   ),
                 ],
               ],
@@ -518,6 +501,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           whatsappPhone: whatsAppCtrl.text,
           whatsappMessage: messageCtrl.text,
           ctaLabel: ctaCtrl.text,
+          announcementTitle: titleCtrl.text,
+          announcementPrice: int.tryParse(priceCtrl.text.trim()) ?? 0,
+          announcementCity: cityCtrl.text,
+          announcementDistrict: districtCtrl.text,
+          sellerWhatsapp: sellerWhatsappCtrl.text,
         );
       } else {
         await repo.updateVideo(
@@ -528,6 +516,11 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           whatsappPhone: whatsAppCtrl.text,
           whatsappMessage: messageCtrl.text,
           ctaLabel: ctaCtrl.text,
+          announcementTitle: titleCtrl.text,
+          announcementPrice: int.tryParse(priceCtrl.text.trim()) ?? 0,
+          announcementCity: cityCtrl.text,
+          announcementDistrict: districtCtrl.text,
+          sellerWhatsapp: sellerWhatsappCtrl.text,
         );
       }
     } finally {
@@ -545,19 +538,16 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
     final followedByState = ref.watch(profileIsFollowedByProvider(widget.uid));
     final showFollowButton = !isMe;
     final cachedFollowing = followingCache[widget.uid];
-    final isFollowing =
-        _followingOverride ??
+    final isFollowing = _followingOverride ??
         cachedFollowing ??
         (followingState.valueOrNull ?? false);
     final followsYou = followedByState.valueOrNull ?? false;
     final followStateSettled = _followingOverride != null &&
         _followingOverride == (followingState.valueOrNull ?? false);
-    final relationshipLabel = isFollowing
-        ? 'Abonne'
-        : (followsYou ? 'Suivre en retour' : 'Suivre');
-    final relationshipIcon = isFollowing
-        ? Icons.check
-        : Icons.person_add_alt_1_outlined;
+    final relationshipLabel =
+        isFollowing ? 'Abonné' : (followsYou ? 'Suivre en retour' : 'Suivre');
+    final relationshipIcon =
+        isFollowing ? Icons.check : Icons.person_add_alt_1_outlined;
 
     final liveFollowingValue = followingState.valueOrNull;
     if (liveFollowingValue != null && cachedFollowing != liveFollowingValue) {
@@ -594,7 +584,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             if (isMe && FirebaseAuth.instance.currentUser != null) {
               ref
                   .read(authRepositoryProvider)
-                  .ensureUserProfile(FirebaseAuth.instance.currentUser!);
+                  .ensureUserProfile(FirebaseAuth.instance.currentUser!)
+                  .catchError((_) {});
               return const Center(
                 child: CircularProgressIndicator(color: AppTheme.primary),
               );
@@ -606,19 +597,19 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           final username = (user['username'] ?? '').toString().trim();
           final avatarUrl = (user['avatarUrl'] ?? '').toString().trim();
           final bio = (user['bio'] ?? '').toString();
-          final avatarInitial = username.isEmpty ? '?' : username[0].toUpperCase();
+          final avatarInitial =
+              username.isEmpty ? '?' : username[0].toUpperCase();
           final publishedStream = ref
               .read(profileRepositoryProvider)
               .publishedVideosStream(widget.uid);
-          final draftsStream = isMe
-              ? ref.read(profileRepositoryProvider).draftsStream()
-              : null;
+          final draftsStream =
+              isMe ? ref.read(profileRepositoryProvider).draftsStream() : null;
           final profileMetaPills = <Widget>[];
           if (user['isVerified'] == true) {
             profileMetaPills.add(
               const _ProfileMetaPill(
                 icon: Icons.verified,
-                label: 'Createur verifie',
+                label: '',
                 color: AppTheme.primary,
               ),
             );
@@ -641,27 +632,27 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             profileMetaPills.add(
               const _ProfileMetaPill(
                 icon: Icons.favorite_outline,
-                label: 'Te suit deja',
+                label: 'Te suit déjà',
               ),
             );
           }
 
           final profileActionButtons = <Widget>[];
-          if (isMe) {
-            profileActionButtons.add(
-              OutlinedButton.icon(
-                onPressed: _busy ? null : () => _editProfile(user),
-                icon: const Icon(Icons.edit_outlined),
-                label: const Text('Modifier'),
-              ),
-            );
-          }
           if (isMe && isAdmin) {
             profileActionButtons.add(
               ElevatedButton.icon(
                 onPressed: _busy ? null : () => context.go('/admin/videos'),
                 icon: const Icon(Icons.admin_panel_settings_outlined),
                 label: const Text('Admin'),
+              ),
+            );
+          }
+          if (isMe) {
+            profileActionButtons.add(
+              ElevatedButton.icon(
+                onPressed: _busy ? null : () => context.go('/wallet'),
+                icon: const Icon(Icons.account_balance_wallet_outlined),
+                label: const Text('Gains'),
               ),
             );
           }
@@ -695,7 +686,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           ref
                               .read(followingCacheProvider.notifier)
                               .setFollowingState(widget.uid, previousFollowing);
-                              ScaffoldMessenger.of(context).showSnackBar(
+                          ScaffoldMessenger.of(context).showSnackBar(
                             SnackBar(
                               content: Text('Suivi impossible : $error'),
                               backgroundColor: AppTheme.error,
@@ -737,9 +728,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
             ),
             _StatItem(
               value: "${user['followersCount'] ?? 0}",
-              label: 'Abonnes',
+              label: 'Abonnés',
               onTap: () => _openFollowList(
-                title: 'Abonnes',
+                title: 'Abonnés',
                 collection: FirebaseFirestore.instance
                     .collection('users')
                     .doc(widget.uid)
@@ -770,7 +761,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
           final profileModeChips = <Widget>[
             _ModeChip(
               icon: Icons.grid_view_rounded,
-              label: isMe ? 'Publiees' : 'Videos',
+              label: isMe ? 'Publiées' : 'Vidéos',
               selected: !_showDrafts,
               onTap: () => setState(() => _showDrafts = false),
             ),
@@ -793,6 +784,12 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                 pinned: true,
                 backgroundColor: AppTheme.background,
                 actions: [
+                  if (isMe)
+                    IconButton(
+                      icon: const Icon(Icons.settings_outlined,
+                          color: Colors.white),
+                      onPressed: _busy ? null : () => context.go('/settings'),
+                    ),
                   if (isMe)
                     IconButton(
                       icon: _busy
@@ -833,13 +830,17 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       gradient: const LinearGradient(
-                                        colors: [AppTheme.primary, AppTheme.gold],
+                                        colors: [
+                                          AppTheme.primary,
+                                          AppTheme.gold
+                                        ],
                                         begin: Alignment.topLeft,
                                         end: Alignment.bottomRight,
                                       ),
                                       boxShadow: [
                                         BoxShadow(
-                                          color: AppTheme.primary.withValues(alpha: 0.28),
+                                          color: AppTheme.primary
+                                              .withValues(alpha: 0.28),
                                           blurRadius: 18,
                                           spreadRadius: 2,
                                         ),
@@ -848,10 +849,9 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                     child: CircleAvatar(
                                       radius: 46,
                                       backgroundColor: const Color(0xFF121212),
-                                      backgroundImage:
-                                          avatarUrl.isNotEmpty
-                                              ? NetworkImage(avatarUrl)
-                                              : null,
+                                      backgroundImage: avatarUrl.isNotEmpty
+                                          ? NetworkImage(avatarUrl)
+                                          : null,
                                       child: avatarUrl.isEmpty
                                           ? Text(
                                               avatarInitial,
@@ -872,7 +872,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                         padding: const EdgeInsets.all(7),
                                         decoration: BoxDecoration(
                                           color: AppTheme.primary,
-                                          borderRadius: BorderRadius.circular(20),
+                                          borderRadius:
+                                              BorderRadius.circular(20),
                                           border: Border.all(
                                             color: Colors.black,
                                             width: 2,
@@ -939,7 +940,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                               const Padding(
                                 padding: EdgeInsets.only(top: 10),
                                 child: Text(
-                                  'Cet utilisateur te suit deja',
+                                  'Cet utilisateur te suit déjà',
                                   style: TextStyle(
                                     color: Colors.white70,
                                     fontSize: 12,
@@ -994,7 +995,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
-                          'Erreur videos : ${vSnap.error}',
+                          'Erreur vidéos : ${vSnap.error}',
                           style: const TextStyle(color: AppTheme.error),
                         ),
                       ),
@@ -1005,7 +1006,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                       child: Center(
                         child: Padding(
                           padding: EdgeInsets.all(24),
-                          child: CircularProgressIndicator(color: AppTheme.primary),
+                          child: CircularProgressIndicator(
+                              color: AppTheme.primary),
                         ),
                       ),
                     );
@@ -1018,11 +1020,12 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                         .toList();
                   }
                   docs.sort((a, b) {
-                    final aDate =
-                        (a.data()['updatedAt'] ?? a.data()['createdAt']) as Timestamp?;
-                    final bDate =
-                        (b.data()['updatedAt'] ?? b.data()['createdAt']) as Timestamp?;
-                    return (bDate?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0))
+                    final aDate = (a.data()['updatedAt'] ??
+                        a.data()['createdAt']) as Timestamp?;
+                    final bDate = (b.data()['updatedAt'] ??
+                        b.data()['createdAt']) as Timestamp?;
+                    return (bDate?.toDate() ??
+                            DateTime.fromMillisecondsSinceEpoch(0))
                         .compareTo(
                       aDate?.toDate() ?? DateTime.fromMillisecondsSinceEpoch(0),
                     );
@@ -1035,7 +1038,7 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                           child: Text(
                             isMe && _showDrafts
                                 ? 'Aucun brouillon'
-                                : 'Aucune video publiee',
+                                : 'Aucune vidéo publiée',
                             style: const TextStyle(color: Colors.white38),
                           ),
                         ),
@@ -1123,8 +1126,10 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                             vertical: 2,
                                           ),
                                           decoration: BoxDecoration(
-                                            color: Colors.green.withValues(alpha: 0.8),
-                                            borderRadius: BorderRadius.circular(8),
+                                            color: Colors.green
+                                                .withValues(alpha: 0.8),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
                                           ),
                                           child: const Text(
                                             'WhatsApp',
@@ -1159,7 +1164,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: Colors.black87,
-                                            borderRadius: BorderRadius.circular(8),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
                                           ),
                                           child: const Text(
                                             'Brouillon',
@@ -1177,7 +1183,8 @@ class _ProfilePageState extends ConsumerState<ProfilePage> {
                                           ),
                                           decoration: BoxDecoration(
                                             color: Colors.black87,
-                                            borderRadius: BorderRadius.circular(8),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
                                           ),
                                           child: const Text(
                                             'Voir',
@@ -1284,7 +1291,7 @@ class _ProfileMetaPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.07),
         borderRadius: BorderRadius.circular(999),
@@ -1293,16 +1300,18 @@ class _ProfileMetaPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(icon, color: color, size: 16),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontWeight: FontWeight.w700,
-              fontSize: 12,
+          Icon(icon, color: color, size: 14),
+          if (label.isNotEmpty) ...[
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.w700,
+                fontSize: 11,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

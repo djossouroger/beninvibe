@@ -20,9 +20,9 @@ class MainScaffold extends ConsumerWidget {
     if (location == '/feed') currentIndex = 0;
     if (location == '/upload') currentIndex = 1;
     if (location.startsWith('/dico')) currentIndex = 2;
-    if (location.startsWith('/wallet')) currentIndex = 3;
+    if (location.startsWith('/wallet')) currentIndex = -1;
     if (location.startsWith('/profile')) currentIndex = 4;
-    if (location.startsWith('/annonces')) currentIndex = 5;
+    if (location.startsWith('/annonces')) currentIndex = 3;
     if (location.startsWith('/admin')) currentIndex = 6;
 
     return Scaffold(
@@ -40,7 +40,9 @@ class MainScaffold extends ConsumerWidget {
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceAround,
                     children: [
-                      _NavItem(icon: Icons.home_rounded, label: 'Accueil',
+                      _NavItem(
+                          icon: Icons.home_rounded,
+                          label: 'Accueil',
                           selected: currentIndex == 0,
                           onTap: () => context.go('/feed')),
                       _NavItem(
@@ -52,25 +54,21 @@ class MainScaffold extends ConsumerWidget {
                         onTap: () {
                           if (!requireSignedIn(
                             context,
-                            message: 'Connecte-toi pour publier une video.',
+                            message: 'Connecte-toi pour publier une vidéo.',
                           )) {
                             return;
                           }
                           context.go('/upload');
                         },
                       ),
-                      _NavItem(icon: Icons.account_balance_wallet_outlined,
-                          label: 'Gains', selected: currentIndex == 3,
-                          onTap: () {
-                            if (!requireSignedIn(
-                              context,
-                              message: 'Connecte-toi pour voir tes gains.',
-                            )) {
-                              return;
-                            }
-                            context.go('/wallet');
-                          }),
-                      _NavItem(icon: Icons.person_outline, label: 'Profil',
+                      _NavItem(
+                          icon: Icons.storefront_outlined,
+                          label: 'Annonces',
+                          selected: currentIndex == 3,
+                          onTap: () => context.go('/annonces')),
+                      _NavItem(
+                          icon: Icons.person_outline,
+                          label: 'Profil',
                           selected: currentIndex == 4,
                           onTap: () {
                             if (user?.uid == null) {
@@ -115,8 +113,7 @@ class _NavItem extends StatelessWidget {
             style: TextStyle(
                 fontSize: 10,
                 color: selected ? AppTheme.primary : Colors.white38,
-                fontWeight:
-                    selected ? FontWeight.w600 : FontWeight.normal)),
+                fontWeight: selected ? FontWeight.w600 : FontWeight.normal)),
       ]),
     );
   }

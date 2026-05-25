@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -6,20 +8,34 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/constants/app_constants.dart';
 import '../../../core/providers/auth_provider.dart';
+import '../../../core/services/bvibe_intelligence_scoring.dart';
 import '../../../features/profile/data/profile_repository.dart';
 import 'video_model.dart';
 
 final likedVideosCacheProvider =
     StateNotifierProvider<LikeStateCacheController, Map<String, bool>>((ref) {
-  return LikeStateCacheController();
+  final controller =
+      LikeStateCacheController(ref.watch(currentUserProvider)?.uid);
+  ref.listen<User?>(currentUserProvider, (_, next) {
+    controller.resetForUser(next?.uid);
+  });
+  return controller;
 });
 
 class LikeStateCacheController extends StateNotifier<Map<String, bool>> {
-  LikeStateCacheController() : super(const {});
+  LikeStateCacheController(this._currentUid) : super(const {});
+
+  String? _currentUid;
 
   void setLikeState(String videoId, bool isLiked) {
     if (state[videoId] == isLiked) return;
     state = {...state, videoId: isLiked};
+  }
+
+  void resetForUser(String? nextUid) {
+    if (_currentUid == nextUid) return;
+    _currentUid = nextUid;
+    state = const {};
   }
 }
 
@@ -32,7 +48,8 @@ final liveVideoProvider =
   return ref.read(feedRepositoryProvider).watchVideo(videoId);
 });
 
-final videoIsLikedProvider = StreamProvider.family<bool, String>((ref, videoId) {
+final videoIsLikedProvider =
+    StreamProvider.family<bool, String>((ref, videoId) {
   final uid = ref.watch(currentUserProvider)?.uid;
   return ref.read(feedRepositoryProvider).isLikedStream(videoId, uid: uid);
 });
@@ -57,16 +74,117 @@ class FeedRepository {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
   static const String _viewerIdKey = 'bvibe_viewer_id';
-  static final Uuid _uuid = Uuid();
+  static const Uuid _uuid = Uuid();
 
-  Stream<List<VideoModel>> getFeedStream() {
+  Stream<List<VideoModel>> getFeedStream({int? shuffleSeed}) {
     return _db
         .collection('videos')
         .where('isActive', isEqualTo: true)
         .orderBy('createdAt', descending: true)
-        .limit(20)
+        .limit(30)
         .snapshots()
-        .map((snap) => snap.docs.map(VideoModel.fromFirestore).toList());
+        .map(
+      (snap) {
+        final videos = snap.docs
+            .where((doc) {
+              final data = doc.data();
+              final isAnnouncement = data['isAnnouncement'] == true;
+              if (!isAnnouncement) return true;
+              final isBoosted = data['isBoosted'] == true;
+              if (!isBoosted) return false;
+              final expiry = data['boostExpiryDate'];
+              if (expiry is Timestamp) {
+                return expiry.toDate().isAfter(DateTime.now());
+              }
+              return true;
+            })
+            .map(VideoModel.fromFirestore)
+            .toList();
+
+        final seed = shuffleSeed ?? DateTime.now().microsecondsSinceEpoch;
+        final regularVideos = _weightedShuffle(
+          videos.where((video) => !video.isAnnouncement).toList(),
+          seed: seed,
+          salt: 17,
+        );
+        final announcements = _weightedShuffle(
+          videos.where((video) => video.isAnnouncement).toList(),
+          seed: seed,
+          salt: 53,
+        );
+
+        final mixed = <VideoModel>[];
+        var announcementIndex = 0;
+        for (var i = 0; i < regularVideos.length; i++) {
+          mixed.add(regularVideos[i]);
+          if ((i + 1) % 5 == 0 && announcementIndex < announcements.length) {
+            mixed.add(announcements[announcementIndex]);
+            announcementIndex++;
+          }
+        }
+        if (mixed.isEmpty) mixed.addAll(announcements);
+        return mixed;
+      },
+    );
+  }
+
+  List<VideoModel> _weightedShuffle(
+    List<VideoModel> videos, {
+    required int seed,
+    required int salt,
+  }) {
+    if (videos.length <= 1) return videos;
+
+    final scores = {
+      for (final video in videos) video.id: _videoScore(video),
+    };
+    final minScore = scores.values.reduce(math.min);
+    final maxScore = scores.values.reduce(math.max);
+    final scoreRange = maxScore - minScore;
+
+    final ranked = videos.map((video) {
+      final random = math.Random(seed ^ video.id.hashCode ^ salt);
+      final randomPart = random.nextDouble();
+      final scorePart = scoreRange <= 0
+          ? 0.0
+          : ((scores[video.id]! - minScore) / scoreRange).clamp(0, 1);
+
+      return _FeedRankedVideo(
+        video: video,
+        rank: randomPart * 0.82 + scorePart.toDouble() * 0.18,
+      );
+    }).toList()
+      ..sort((a, b) {
+        final rankCompare = b.rank.compareTo(a.rank);
+        if (rankCompare != 0) return rankCompare;
+        return b.video.createdAt.compareTo(a.video.createdAt);
+      });
+
+    return ranked.map((item) => item.video).toList();
+  }
+
+  double _videoScore(VideoModel video) {
+    final ageInHours = DateTime.now().difference(video.createdAt).inHours;
+    final interactionCount = video.likesCount +
+        video.commentsCount +
+        video.sharesCount +
+        video.repostsCount;
+    final viewBase = video.viewsCount <= 0 ? 1 : video.viewsCount;
+    final engagementRate = (interactionCount / viewBase).clamp(0, 1).toDouble();
+
+    return const BvibeIntelligenceScoring().videoRelevanceScore(
+      VideoScoringSignals(
+        fullViews: video.viewsCount,
+        likes: video.likesCount,
+        comments: video.commentsCount,
+        shares: video.sharesCount,
+        saves: video.repostsCount,
+        averageWatchRatio: engagementRate,
+        languageAffinity: video.languageCode.trim().isEmpty ? 0 : 0.25,
+        geoAffinity: video.announcementCity.trim().isEmpty ? 0 : 0.15,
+        ageInHours: ageInHours < 0 ? 0 : ageInHours,
+      ),
+    );
   }
 
   Stream<VideoModel> watchVideo(String videoId) {
@@ -82,11 +200,8 @@ class FeedRepository {
     final viewerId = await _resolveViewerId();
     if (viewerId.isEmpty) return;
 
-    final viewRef = _db
-        .collection('videos')
-        .doc(videoId)
-        .collection('views')
-        .doc(viewerId);
+    final viewRef =
+        _db.collection('videos').doc(videoId).collection('views').doc(viewerId);
     final existing = await viewRef.get();
     if (existing.exists) return;
 
@@ -141,7 +256,7 @@ class FeedRepository {
         'videoId': videoId,
         'userId': uid,
         'uid': uid,
-        'at': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
       });
       transaction.update(videoRef, {
         'likesCount': FieldValue.increment(1),
@@ -177,10 +292,38 @@ class FeedRepository {
   }
 
   Future<void> registerShare(String videoId) async {
-    if (_auth.currentUser == null) return;
+    final user = _auth.currentUser;
+    if (user == null) return;
 
-    await _db.collection('videos').doc(videoId).update({
-      'sharesCount': FieldValue.increment(1),
+    final videoRef = _db.collection('videos').doc(videoId);
+    final shareRef = videoRef.collection('shares').doc(user.uid);
+    final userRef = _db.collection('users').doc(user.uid);
+
+    await _db.runTransaction((transaction) async {
+      final existingShare = await transaction.get(shareRef);
+      if (existingShare.exists) {
+        return;
+      }
+
+      transaction.set(shareRef, {
+        'uid': user.uid,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+      transaction.update(videoRef, {
+        'sharesCount': FieldValue.increment(1),
+      });
+      transaction.update(userRef, {
+        'coins': FieldValue.increment(AppConstants.coinsPerShare),
+        'totalEarnings': FieldValue.increment(AppConstants.coinsPerShare),
+      });
+      transaction.set(_db.collection('transactions').doc(), {
+        'uid': user.uid,
+        'type': 'share_bonus',
+        'videoId': videoId,
+        'coins': AppConstants.coinsPerShare,
+        'status': 'completed',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
     });
   }
 
@@ -190,9 +333,10 @@ class FeedRepository {
         .where('isActive', isEqualTo: true)
         .orderBy('priority', descending: true)
         .orderBy('createdAt', descending: true)
-        .limit(12)
+        .limit(6)
         .snapshots()
-        .map((snap) => snap.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList());
+        .map((snap) =>
+            snap.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList());
   }
 
   Future<void> sendGift({
@@ -218,7 +362,8 @@ class FeedRepository {
       throw Exception('Solde insuffisant pour envoyer un cadeau');
     }
 
-    final senderUsername = (senderData['username'] ?? sender.email ?? 'user').toString();
+    final senderUsername =
+        (senderData['username'] ?? sender.email ?? 'user').toString();
     final batch = _db.batch();
     batch.update(senderRef, {'coins': FieldValue.increment(-coins)});
     batch.update(receiverRef, {
@@ -247,6 +392,16 @@ class FeedRepository {
     });
     await batch.commit();
   }
+}
+
+class _FeedRankedVideo {
+  const _FeedRankedVideo({
+    required this.video,
+    required this.rank,
+  });
+
+  final VideoModel video;
+  final double rank;
 }
 
 final feedRepositoryProvider = Provider((ref) => FeedRepository());

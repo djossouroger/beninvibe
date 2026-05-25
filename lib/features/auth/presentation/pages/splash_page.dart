@@ -33,7 +33,7 @@ class _SplashPageState extends ConsumerState<SplashPage>
     );
     _controller.forward();
 
-    Future.delayed(const Duration(seconds: 2), () {
+    Future.delayed(const Duration(milliseconds: 500), () {
       if (mounted) {
         context.go('/feed');
       }
@@ -70,7 +70,7 @@ class _SplashPageState extends ConsumerState<SplashPage>
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Le vibe qui parle a toute l\'Afrique',
+                  'Le vibe qui parle à toute l\'Afrique',
                   style: TextStyle(
                     fontSize: 14,
                     color: Colors.white.withValues(alpha: 0.5),

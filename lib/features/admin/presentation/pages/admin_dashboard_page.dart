@@ -28,37 +28,50 @@ class _AdminSectionConfig {
 const _adminSections = [
   _AdminSectionConfig(
     key: 'videos',
-    label: 'Videos',
+    label: 'Vidéos',
     title: 'Pilotage des contenus',
-    subtitle: 'Rendre visible, masquer ou supprimer chaque video depuis le tableau de bord.',
+    subtitle:
+        'Rendre visible, masquer ou supprimer chaque vidéo depuis le tableau de bord.',
     icon: Icons.ondemand_video_outlined,
   ),
   _AdminSectionConfig(
     key: 'users',
     label: 'Utilisateurs',
     title: 'Gestion des comptes',
-    subtitle: 'Verifier, bloquer ou promouvoir un compte sans passer par Firestore.',
+    subtitle:
+        'Vérifier, bloquer ou promouvoir un compte sans passer par Firestore.',
     icon: Icons.people_outline,
   ),
   _AdminSectionConfig(
     key: 'ads',
     label: 'Annonces',
     title: 'Annonces et campagnes',
-    subtitle: 'Moderer les annonces publiees et gerer les campagnes internes depuis une seule interface.',
+    subtitle:
+        'Modérer les annonces publiées et gérer les campagnes internes depuis une seule interface.',
     icon: Icons.campaign_outlined,
+  ),
+  _AdminSectionConfig(
+    key: 'dico',
+    label: 'Expressions',
+    title: 'Modération des expressions',
+    subtitle:
+        'Valider ou rejeter les expressions locales sans ouvrir Firestore.',
+    icon: Icons.record_voice_over_outlined,
   ),
   _AdminSectionConfig(
     key: 'withdrawals',
     label: 'Retraits',
     title: 'Traitement des paiements',
-    subtitle: 'Valider ou rejeter les retraits et garder un historique clair des decisions.',
+    subtitle:
+        'Valider ou rejeter les retraits et garder un historique clair des décisions.',
     icon: Icons.account_balance_wallet_outlined,
   ),
   _AdminSectionConfig(
     key: 'system',
-    label: 'Systeme',
-    title: 'Sante de la plateforme',
-    subtitle: 'Surveiller les indicateurs, les alertes et les priorites du moment.',
+    label: 'Système',
+    title: 'Santé de la plateforme',
+    subtitle:
+        'Surveiller les indicateurs, les alertes et les priorites du moment.',
     icon: Icons.admin_panel_settings_outlined,
   ),
 ];
@@ -87,7 +100,8 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
           builder: (context, constraints) {
             final isDesktop = constraints.maxWidth >= 1160;
             final isTablet = constraints.maxWidth >= 760;
-            final minContentWidth = isDesktop ? 1360.0 : 920.0;
+            final minContentWidth = isDesktop ? 1240.0 : constraints.maxWidth;
+            final panelHeight = isDesktop ? 760.0 : 680.0;
 
             final content = Padding(
               padding: EdgeInsets.all(isTablet ? 24 : 16),
@@ -105,17 +119,18 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                   ],
                   const _AdminOverview(),
                   const SizedBox(height: 16),
-                  Expanded(
+                  SizedBox(
+                    height: panelHeight,
                     child: Container(
                       decoration: BoxDecoration(
                         color: const Color(0xFF121212),
-                        borderRadius: BorderRadius.circular(28),
+                        borderRadius: BorderRadius.circular(12),
                         border: Border.all(color: Colors.white10),
                         boxShadow: [
                           BoxShadow(
                             color: Colors.black.withValues(alpha: 0.18),
-                            blurRadius: 28,
-                            offset: const Offset(0, 18),
+                            blurRadius: 12,
+                            offset: const Offset(0, 8),
                           ),
                         ],
                       ),
@@ -129,16 +144,15 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
               ),
             );
 
+            final verticalContent = SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                child: IntrinsicHeight(child: content),
+              ),
+            );
+
             if (!isDesktop) {
-              return SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: SizedBox(
-                  width: constraints.maxWidth < minContentWidth
-                      ? minContentWidth
-                      : constraints.maxWidth,
-                  child: content,
-                ),
-              );
+              return verticalContent;
             }
 
             return SingleChildScrollView(
@@ -150,7 +164,7 @@ class _AdminDashboardPageState extends State<AdminDashboardPage> {
                 child: Row(
                   children: [
                     _AdminSidebar(currentKey: _currentSection.key),
-                    Expanded(child: content),
+                    Expanded(child: verticalContent),
                   ],
                 ),
               ),
@@ -186,7 +200,8 @@ class _AdminSidebar extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppTheme.primary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: AppTheme.primary.withValues(alpha: 0.4)),
+              border:
+                  Border.all(color: AppTheme.primary.withValues(alpha: 0.4)),
             ),
             child: const Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -201,7 +216,7 @@ class _AdminSidebar extends StatelessWidget {
                 ),
                 SizedBox(height: 10),
                 Text(
-                  'Chaque menu ouvre un vrai espace de travail lie a Firestore, pour moderer sans retourner dans la base.',
+                  'Chaque menu ouvre un vrai espace de travail lié à Firestore, pour modérer sans retourner dans la base.',
                   style: TextStyle(color: Colors.white70, height: 1.45),
                 ),
               ],
@@ -337,7 +352,8 @@ class _AdminHero extends StatelessWidget {
             decoration: BoxDecoration(
               color: AppTheme.primary.withValues(alpha: 0.14),
               borderRadius: BorderRadius.circular(18),
-              border: Border.all(color: AppTheme.primary.withValues(alpha: 0.45)),
+              border:
+                  Border.all(color: AppTheme.primary.withValues(alpha: 0.45)),
             ),
             child: Icon(
               currentSection.icon,
@@ -413,7 +429,8 @@ class _AdminSectionTabs extends StatelessWidget {
               child: ChoiceChip(
                 avatar: Icon(
                   section.icon,
-                  color: currentKey == section.key ? Colors.white : Colors.white60,
+                  color:
+                      currentKey == section.key ? Colors.white : Colors.white60,
                   size: 18,
                 ),
                 label: Text(section.label),
@@ -421,11 +438,14 @@ class _AdminSectionTabs extends StatelessWidget {
                 selectedColor: AppTheme.primary,
                 backgroundColor: const Color(0xFF161616),
                 labelStyle: TextStyle(
-                  color: currentKey == section.key ? Colors.white : Colors.white70,
+                  color:
+                      currentKey == section.key ? Colors.white : Colors.white70,
                   fontWeight: FontWeight.w700,
                 ),
                 side: BorderSide(
-                  color: currentKey == section.key ? AppTheme.primary : Colors.white10,
+                  color: currentKey == section.key
+                      ? AppTheme.primary
+                      : Colors.white10,
                 ),
                 onSelected: (_) => context.go('/admin/${section.key}'),
               ),
@@ -444,7 +464,7 @@ class _AdminOverview extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final cards = const [
+        const cards = [
           _VideosOverviewCard(),
           _UsersOverviewCard(),
           _ListingsOverviewCard(),
@@ -453,9 +473,8 @@ class _AdminOverview extends StatelessWidget {
         final useScrollableStrip = constraints.maxWidth < 1120;
 
         if (useScrollableStrip) {
-          final cardWidth = constraints.maxWidth < 760
-              ? constraints.maxWidth - 12
-              : 360.0;
+          final cardWidth =
+              constraints.maxWidth < 760 ? constraints.maxWidth - 12 : 360.0;
 
           return SizedBox(
             height: 170,
@@ -498,24 +517,26 @@ class _VideosOverviewCard extends StatelessWidget {
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _OverviewCard.error(
-            title: 'Videos',
+            title: 'Vidéos',
             subtitle: _readableError(snapshot.error),
           );
         }
 
         final docs = snapshot.data?.docs ?? const [];
-        final hiddenCount =
-            docs.where((doc) => _boolValue(doc.data()['isActive']) == false).length;
-        final productCount =
-            docs.where((doc) => _boolValue(doc.data()['isProductVideo'])).length;
+        final hiddenCount = docs
+            .where((doc) => _boolValue(doc.data()['isActive']) == false)
+            .length;
+        final productCount = docs
+            .where((doc) => _boolValue(doc.data()['isProductVideo']))
+            .length;
 
         return _OverviewCard(
-          title: 'Videos',
+          title: 'Vidéos',
           value: '${docs.length}',
           accent: AppTheme.primary,
           details: [
-            '$hiddenCount masquees',
-            '$productCount orienteees vente',
+            '$hiddenCount masquées',
+            '$productCount orientées vente',
           ],
         );
       },
@@ -551,8 +572,8 @@ class _UsersOverviewCard extends StatelessWidget {
           value: '${docs.length}',
           accent: AppTheme.gold,
           details: [
-            '$verifiedCount verifies',
-            '$blockedCount bloques',
+            '$verifiedCount vérifiés',
+            '$blockedCount bloqués',
           ],
         );
       },
@@ -631,7 +652,8 @@ class _WithdrawalsOverviewCard extends StatelessWidget {
         }
 
         final docs = snapshot.data?.docs
-                .where((doc) => _isCashoutType((doc.data()['type'] ?? '').toString()))
+                .where((doc) =>
+                    _isCashoutType((doc.data()['type'] ?? '').toString()))
                 .toList() ??
             const [];
         final pendingDocs = docs
@@ -648,7 +670,7 @@ class _WithdrawalsOverviewCard extends StatelessWidget {
           accent: AppTheme.error,
           details: [
             '${pendingDocs.length} en attente',
-            '$pendingAmount FCFA a traiter',
+            '$pendingAmount FCFA à traiter',
           ],
         );
       },
@@ -668,8 +690,7 @@ class _OverviewCard extends StatelessWidget {
     required this.value,
     required this.accent,
     required this.details,
-    this.isError = false,
-  });
+  }) : isError = false;
 
   _OverviewCard.error({
     required String title,
@@ -688,7 +709,8 @@ class _OverviewCard extends StatelessWidget {
         color: const Color(0xFF151515),
         borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: isError ? AppTheme.error.withValues(alpha: 0.45) : Colors.white10,
+          color:
+              isError ? AppTheme.error.withValues(alpha: 0.45) : Colors.white10,
         ),
       ),
       child: Column(
@@ -733,6 +755,8 @@ class _AdminPanelHost extends StatelessWidget {
         return const _UsersPanel();
       case 'ads':
         return const _AdsPanel();
+      case 'dico':
+        return const _DicoModerationPanel();
       case 'withdrawals':
         return const _WithdrawalsPanel();
       case 'system':
@@ -771,7 +795,7 @@ class _VideosPanelState extends State<_VideosPanel> {
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return _PanelErrorState(
-            title: 'Impossible de charger les videos',
+            title: 'Impossible de charger les vidéos',
             error: snapshot.error,
           );
         }
@@ -781,21 +805,28 @@ class _VideosPanelState extends State<_VideosPanel> {
           );
         }
 
-        final docs = [...snapshot.data!.docs]
-          ..sort((a, b) => _compareByDateDesc(a.data()['createdAt'], b.data()['createdAt']));
+        final docs = [...snapshot.data!.docs]..sort((a, b) =>
+            _compareByDateDesc(a.data()['createdAt'], b.data()['createdAt']));
 
         final filteredDocs = docs.where((doc) {
           final data = doc.data();
           final query = _searchCtrl.text.trim().toLowerCase();
           final matchesQuery = query.isEmpty ||
-              (data['username'] ?? '').toString().toLowerCase().contains(query) ||
-              (data['description'] ?? '').toString().toLowerCase().contains(query) ||
+              (data['username'] ?? '')
+                  .toString()
+                  .toLowerCase()
+                  .contains(query) ||
+              (data['description'] ?? '')
+                  .toString()
+                  .toLowerCase()
+                  .contains(query) ||
               (data['category'] ?? '').toString().toLowerCase().contains(query);
           final isActive = _boolValue(data['isActive']);
           final matchesFilter = switch (_statusFilter) {
             'visible' => isActive,
             'hidden' => !isActive,
-            'market' => _boolValue(data['isProductVideo']) || _boolValue(data['isAnnouncement']),
+            'market' => _boolValue(data['isProductVideo']) ||
+                _boolValue(data['isAnnouncement']),
             _ => true,
           };
           return matchesQuery && matchesFilter;
@@ -810,8 +841,9 @@ class _VideosPanelState extends State<_VideosPanel> {
             .length;
 
         return _PanelShell(
-          title: 'Moderation videos',
-          subtitle: 'Recherche rapide, filtres et actions directes sur chaque publication.',
+          title: 'Modération vidéos',
+          subtitle:
+              'Recherche rapide, filtres et actions directes sur chaque publication.',
           child: Column(
             children: [
               _FilterBar(
@@ -832,7 +864,7 @@ class _VideosPanelState extends State<_VideosPanel> {
                   ),
                   _FilterOption(
                     key: 'hidden',
-                    label: 'Masquees (${docs.length - visibleCount})',
+                    label: 'Masquées (${docs.length - visibleCount})',
                     selected: _statusFilter == 'hidden',
                     onTap: () => setState(() => _statusFilter = 'hidden'),
                   ),
@@ -850,7 +882,7 @@ class _VideosPanelState extends State<_VideosPanel> {
                 items: [
                   ('Total', '${docs.length}'),
                   ('Visibles', '$visibleCount'),
-                  ('Masquees', '${docs.length - visibleCount}'),
+                  ('Masquées', '${docs.length - visibleCount}'),
                   ('Commerce', '$marketCount'),
                 ],
               ),
@@ -858,8 +890,9 @@ class _VideosPanelState extends State<_VideosPanel> {
               Expanded(
                 child: filteredDocs.isEmpty
                     ? const _PanelEmptyState(
-                        title: 'Aucune video correspondante',
-                        subtitle: 'Essayez un autre filtre ou une autre recherche.',
+                        title: 'Aucune vidéo correspondante',
+                        subtitle:
+                            'Essayez un autre filtre ou une autre recherche.',
                       )
                     : ListView.separated(
                         itemCount: filteredDocs.length,
@@ -870,8 +903,9 @@ class _VideosPanelState extends State<_VideosPanel> {
                           final isActive = _boolValue(data['isActive']);
                           final isMonetized =
                               _boolValue(data['isMonetizationEligible']);
-                          final isCommerce = _boolValue(data['isProductVideo']) ||
-                              _boolValue(data['isAnnouncement']);
+                          final isCommerce =
+                              _boolValue(data['isProductVideo']) ||
+                                  _boolValue(data['isAnnouncement']);
 
                           return _SectionCard(
                             header: Wrap(
@@ -879,8 +913,10 @@ class _VideosPanelState extends State<_VideosPanel> {
                               runSpacing: 8,
                               children: [
                                 _StatusBadge(
-                                  label: isActive ? 'Visible' : 'Masquee',
-                                  color: isActive ? AppTheme.primary : AppTheme.gold,
+                                  label: isActive ? 'Visible' : 'Masquée',
+                                  color: isActive
+                                      ? AppTheme.primary
+                                      : AppTheme.gold,
                                 ),
                                 if (isCommerce)
                                   const _StatusBadge(
@@ -888,8 +924,12 @@ class _VideosPanelState extends State<_VideosPanel> {
                                     color: Color(0xFF4CC9F0),
                                   ),
                                 _StatusBadge(
-                                  label: isMonetized ? 'Monetisable' : 'Monetisation coupee',
-                                  color: isMonetized ? const Color(0xFF4ADE80) : AppTheme.error,
+                                  label: isMonetized
+                                      ? 'Monétisable'
+                                      : 'Monétisation coupée',
+                                  color: isMonetized
+                                      ? const Color(0xFF4ADE80)
+                                      : AppTheme.error,
                                 ),
                                 _StatusBadge(
                                   label: _formatDate(data['createdAt']),
@@ -903,7 +943,10 @@ class _VideosPanelState extends State<_VideosPanel> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  (data['description'] ?? '').toString().trim().isEmpty
+                                  (data['description'] ?? '')
+                                          .toString()
+                                          .trim()
+                                          .isEmpty
                                       ? 'Aucune description'
                                       : (data['description'] ?? '').toString(),
                                   style: const TextStyle(
@@ -919,13 +962,15 @@ class _VideosPanelState extends State<_VideosPanel> {
                                   children: [
                                     _InfoPill(
                                       label:
-                                          'Categorie: ${(data['category'] ?? 'Autre').toString()}',
+                                          'Catégorie: ${(data['category'] ?? 'Autre').toString()}',
                                     ),
                                     _InfoPill(
-                                      label: '${_intValue(data['viewsCount'])} vues',
+                                      label:
+                                          '${_intValue(data['viewsCount'])} vues',
                                     ),
                                     _InfoPill(
-                                      label: '${_intValue(data['likesCount'])} likes',
+                                      label:
+                                          '${_intValue(data['likesCount'])} likes',
                                     ),
                                     _InfoPill(
                                       label:
@@ -951,7 +996,7 @@ class _VideosPanelState extends State<_VideosPanel> {
                                     'isActive': !isActive,
                                   }),
                                   successMessage: isActive
-                                      ? 'Video masquee'
+                                      ? 'Vidéo masquée'
                                       : 'Video republiquee',
                                 ),
                                 icon: Icon(
@@ -968,19 +1013,21 @@ class _VideosPanelState extends State<_VideosPanel> {
                                     'isMonetizationEligible': !isMonetized,
                                   }),
                                   successMessage: isMonetized
-                                      ? 'Monetisation retiree'
-                                      : 'Monetisation reactivee',
+                                      ? 'Monétisation retirée'
+                                      : 'Monétisation réactivée',
                                 ),
                                 icon: const Icon(Icons.payments_outlined),
                                 label: Text(
-                                  isMonetized ? 'Couper gains' : 'Activer gains',
+                                  isMonetized
+                                      ? 'Couper gains'
+                                      : 'Activer gains',
                                 ),
                               ),
                               TextButton.icon(
                                 onPressed: () async {
                                   final confirmed = await _confirmAdminAction(
                                     context,
-                                    title: 'Supprimer cette video ?',
+                                    title: 'Supprimer cette vidéo ?',
                                     message:
                                         'La suppression retire aussi les likes, vues, commentaires et l\'annonce liee si elle existe.',
                                     confirmLabel: 'Supprimer',
@@ -988,9 +1035,9 @@ class _VideosPanelState extends State<_VideosPanel> {
                                   if (!confirmed) return;
                                   await _runAdminAction(
                                     context,
-                                    action: () =>
-                                        _uploadRepository.deleteVideoAsAdmin(doc.id),
-                                    successMessage: 'Video supprimee',
+                                    action: () => _uploadRepository
+                                        .deleteVideoAsAdmin(doc.id),
+                                    successMessage: 'Vidéo supprimée',
                                   );
                                 },
                                 icon: const Icon(Icons.delete_outline),
@@ -1048,8 +1095,8 @@ class _UsersPanelState extends State<_UsersPanel> {
           );
         }
 
-        final docs = [...snapshot.data!.docs]
-          ..sort((a, b) => _compareByDateDesc(a.data()['createdAt'], b.data()['createdAt']));
+        final docs = [...snapshot.data!.docs]..sort((a, b) =>
+            _compareByDateDesc(a.data()['createdAt'], b.data()['createdAt']));
 
         final filteredDocs = docs.where((doc) {
           final data = doc.data();
@@ -1082,7 +1129,8 @@ class _UsersPanelState extends State<_UsersPanel> {
 
         return _PanelShell(
           title: 'Gestion des comptes',
-          subtitle: 'Tous les statuts importants sont visibles et modifiables ici.',
+          subtitle:
+              'Tous les statuts importants sont visibles et modifiables ici.',
           child: Column(
             children: [
               _FilterBar(
@@ -1130,7 +1178,8 @@ class _UsersPanelState extends State<_UsersPanel> {
                 child: filteredDocs.isEmpty
                     ? const _PanelEmptyState(
                         title: 'Aucun utilisateur trouve',
-                        subtitle: 'Les filtres actuels ne renvoient aucun compte.',
+                        subtitle:
+                            'Les filtres actuels ne renvoient aucun compte.',
                       )
                     : ListView.separated(
                         itemCount: filteredDocs.length,
@@ -1149,7 +1198,8 @@ class _UsersPanelState extends State<_UsersPanel> {
                               children: [
                                 _StatusBadge(
                                   label: isAdmin ? 'Admin' : 'Utilisateur',
-                                  color: isAdmin ? AppTheme.gold : Colors.white38,
+                                  color:
+                                      isAdmin ? AppTheme.gold : Colors.white38,
                                 ),
                                 _StatusBadge(
                                   label: isVerified ? 'Verifie' : 'Non verifie',
@@ -1159,7 +1209,9 @@ class _UsersPanelState extends State<_UsersPanel> {
                                 ),
                                 _StatusBadge(
                                   label: isBlocked ? 'Bloque' : 'Actif',
-                                  color: isBlocked ? AppTheme.error : AppTheme.primary,
+                                  color: isBlocked
+                                      ? AppTheme.error
+                                      : AppTheme.primary,
                                 ),
                                 _StatusBadge(
                                   label: _formatDate(data['createdAt']),
@@ -1167,12 +1219,16 @@ class _UsersPanelState extends State<_UsersPanel> {
                                 ),
                               ],
                             ),
-                            title: '@${(data['username'] ?? 'utilisateur').toString()}',
+                            title:
+                                '@${(data['username'] ?? 'utilisateur').toString()}',
                             body: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Text(
-                                  (data['email'] ?? '').toString().trim().isEmpty
+                                  (data['email'] ?? '')
+                                          .toString()
+                                          .trim()
+                                          .isEmpty
                                       ? 'Aucune adresse email'
                                       : (data['email'] ?? '').toString(),
                                   style: const TextStyle(
@@ -1192,7 +1248,7 @@ class _UsersPanelState extends State<_UsersPanel> {
                                   children: [
                                     _InfoPill(
                                       label:
-                                          '${_intValue(data['videosCount'])} videos',
+                                          '${_intValue(data['videosCount'])} vidéos',
                                     ),
                                     _InfoPill(
                                       label:
@@ -1203,7 +1259,8 @@ class _UsersPanelState extends State<_UsersPanel> {
                                           '${_intValue(data['followingCount'])} abonnements',
                                     ),
                                     _InfoPill(
-                                      label: '${_intValue(data['coins'])} coins',
+                                      label:
+                                          '${_intValue(data['coins'])} coins',
                                     ),
                                     _InfoPill(
                                       label:
@@ -1225,8 +1282,8 @@ class _UsersPanelState extends State<_UsersPanel> {
                                       : 'Compte verifie',
                                 ),
                                 icon: const Icon(Icons.verified_user_outlined),
-                                label:
-                                    Text(isVerified ? 'Retirer badge' : 'Verifier'),
+                                label: Text(
+                                    isVerified ? 'Retirer badge' : 'Verifier'),
                               ),
                               OutlinedButton.icon(
                                 onPressed: () => _runAdminAction(
@@ -1243,7 +1300,8 @@ class _UsersPanelState extends State<_UsersPanel> {
                                       ? Icons.lock_open_outlined
                                       : Icons.lock_outline,
                                 ),
-                                label: Text(isBlocked ? 'Debloquer' : 'Bloquer'),
+                                label:
+                                    Text(isBlocked ? 'Debloquer' : 'Bloquer'),
                               ),
                               OutlinedButton.icon(
                                 onPressed: () => _runAdminAction(
@@ -1255,10 +1313,10 @@ class _UsersPanelState extends State<_UsersPanel> {
                                       ? 'Droits admin retires'
                                       : 'Compte promu admin',
                                 ),
-                                icon:
-                                    const Icon(Icons.admin_panel_settings_outlined),
-                                label:
-                                    Text(isAdmin ? 'Retirer admin' : 'Rendre admin'),
+                                icon: const Icon(
+                                    Icons.admin_panel_settings_outlined),
+                                label: Text(
+                                    isAdmin ? 'Retirer admin' : 'Rendre admin'),
                               ),
                             ],
                           );
@@ -1338,7 +1396,9 @@ class _AdsPanelState extends State<_AdsPanel> {
 
     try {
       if (!isEditing) {
-        await FirebaseFirestore.instance.collection(AppConstants.adsCollection).add({
+        await FirebaseFirestore.instance
+            .collection(AppConstants.adsCollection)
+            .add({
           ...payload,
           'isActive': true,
           'createdAt': FieldValue.serverTimestamp(),
@@ -1354,7 +1414,7 @@ class _AdsPanelState extends State<_AdsPanel> {
       _resetAdForm();
       _showAdminSnackBar(
         context,
-        message: isEditing ? 'Campagne mise a jour' : 'Campagne enregistree',
+        message: isEditing ? 'Campagne mise à jour' : 'Campagne enregistrée',
       );
     } catch (error) {
       if (!mounted) return;
@@ -1381,8 +1441,7 @@ class _AdsPanelState extends State<_AdsPanel> {
       _messageCtrl.text = (data['whatsappMessage'] ??
               'Bonjour, je viens de voir votre annonce sur BVibe.')
           .toString();
-      _ctaCtrl.text =
-          (data['ctaLabel'] ?? 'Contacter sur WhatsApp').toString();
+      _ctaCtrl.text = (data['ctaLabel'] ?? 'Contacter sur WhatsApp').toString();
       _priorityCtrl.text = '${_intValue(data['priority'], fallback: 1)}';
       _mode = 'campaigns';
     });
@@ -1395,8 +1454,7 @@ class _AdsPanelState extends State<_AdsPanel> {
       _descriptionCtrl.clear();
       _imageCtrl.clear();
       _phoneCtrl.clear();
-      _messageCtrl.text =
-          'Bonjour, je viens de voir votre annonce sur BVibe.';
+      _messageCtrl.text = 'Bonjour, je viens de voir votre annonce sur BVibe.';
       _ctaCtrl.text = 'Contacter sur WhatsApp';
       _priorityCtrl.text = '1';
     });
@@ -1427,7 +1485,38 @@ class _AdsPanelState extends State<_AdsPanel> {
     await batch.commit();
   }
 
-  Future<void> _deleteListing(DocumentSnapshot<Map<String, dynamic>> doc) async {
+  Future<void> _setListingBoost(
+    DocumentSnapshot<Map<String, dynamic>> doc, {
+    required bool boost,
+  }) async {
+    final data = doc.data() ?? {};
+    final videoId = (data['videoId'] ?? '').toString();
+    final now = DateTime.now();
+    final expiry = Timestamp.fromDate(now.add(const Duration(days: 30)));
+    final batch = FirebaseFirestore.instance.batch();
+    batch.update(doc.reference, {
+      'isBoosted': boost,
+      'boostedAt': boost ? FieldValue.serverTimestamp() : null,
+      'boostExpiryDate': boost ? expiry : null,
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    if (videoId.isNotEmpty) {
+      batch.set(
+        FirebaseFirestore.instance
+            .collection(AppConstants.videosCollection)
+            .doc(videoId),
+        {
+          'isBoosted': boost,
+          'boostExpiryDate': boost ? expiry : null,
+        },
+        SetOptions(merge: true),
+      );
+    }
+    await batch.commit();
+  }
+
+  Future<void> _deleteListing(
+      DocumentSnapshot<Map<String, dynamic>> doc) async {
     final data = doc.data() ?? {};
     final videoId = (data['videoId'] ?? '').toString();
     await doc.reference.delete();
@@ -1445,7 +1534,8 @@ class _AdsPanelState extends State<_AdsPanel> {
   Widget build(BuildContext context) {
     return _PanelShell(
       title: 'Annonces et campagnes',
-      subtitle: 'Vous pilotez ici les annonces des utilisateurs et les campagnes internes.',
+      subtitle:
+          'Vous pilotez ici les annonces des utilisateurs et les campagnes internes.',
       child: Column(
         children: [
           SingleChildScrollView(
@@ -1462,7 +1552,8 @@ class _AdsPanelState extends State<_AdsPanel> {
                     fontWeight: FontWeight.w700,
                   ),
                   side: BorderSide(
-                    color: _mode == 'listings' ? AppTheme.primary : Colors.white10,
+                    color:
+                        _mode == 'listings' ? AppTheme.primary : Colors.white10,
                   ),
                   onSelected: (_) => setState(() => _mode = 'listings'),
                 ),
@@ -1479,8 +1570,9 @@ class _AdsPanelState extends State<_AdsPanel> {
                     fontWeight: FontWeight.w700,
                   ),
                   side: BorderSide(
-                    color:
-                        _mode == 'campaigns' ? AppTheme.primary : Colors.white10,
+                    color: _mode == 'campaigns'
+                        ? AppTheme.primary
+                        : Colors.white10,
                   ),
                   onSelected: (_) => setState(() => _mode = 'campaigns'),
                 ),
@@ -1516,8 +1608,8 @@ class _AdsPanelState extends State<_AdsPanel> {
           );
         }
 
-        final docs = [...snapshot.data!.docs]
-          ..sort((a, b) => _compareByDateDesc(a.data()['createdAt'], b.data()['createdAt']));
+        final docs = [...snapshot.data!.docs]..sort((a, b) =>
+            _compareByDateDesc(a.data()['createdAt'], b.data()['createdAt']));
         final filtered = docs.where((doc) {
           final data = doc.data();
           final query = _listingSearchCtrl.text.trim().toLowerCase();
@@ -1534,12 +1626,19 @@ class _AdsPanelState extends State<_AdsPanel> {
         final activeCount = docs
             .where((doc) => (doc.data()['statut'] ?? 'active') == 'active')
             .length;
+        final boostedCount = docs.where((doc) {
+          final data = doc.data();
+          if (data['isBoosted'] != true) return false;
+          final expiry = _dateValue(data['boostExpiryDate']);
+          return expiry == null || expiry.isAfter(DateTime.now());
+        }).length;
 
         return Column(
           children: [
             _FilterBar(
               controller: _listingSearchCtrl,
-              hintText: 'Rechercher par titre, ville, quartier, auteur ou WhatsApp',
+              hintText:
+                  'Rechercher par titre, ville, quartier, auteur ou WhatsApp',
               filters: [
                 _FilterOption(
                   key: 'active',
@@ -1558,7 +1657,8 @@ class _AdsPanelState extends State<_AdsPanel> {
               items: [
                 ('Total', '${docs.length}'),
                 ('Actives', '$activeCount'),
-                ('Masquees', '${docs.length - activeCount}'),
+                ('Boostees', '$boostedCount'),
+                ('Masquées', '${docs.length - activeCount}'),
               ],
             ),
             const SizedBox(height: 14),
@@ -1566,7 +1666,7 @@ class _AdsPanelState extends State<_AdsPanel> {
               child: filtered.isEmpty
                   ? const _PanelEmptyState(
                       title: 'Aucune annonce utilisateur',
-                      subtitle: 'Aucune annonce ne correspond a la recherche.',
+                      subtitle: 'Aucune annonce ne correspond à la recherche.',
                     )
                   : ListView.separated(
                       itemCount: filtered.length,
@@ -1574,7 +1674,12 @@ class _AdsPanelState extends State<_AdsPanel> {
                       itemBuilder: (context, index) {
                         final doc = filtered[index];
                         final data = doc.data();
-                        final isActive = (data['statut'] ?? 'active') == 'active';
+                        final isActive =
+                            (data['statut'] ?? 'active') == 'active';
+                        final isBoosted = data['isBoosted'] == true &&
+                            ((_dateValue(data['boostExpiryDate']) == null) ||
+                                _dateValue(data['boostExpiryDate'])!
+                                    .isAfter(DateTime.now()));
 
                         return _SectionCard(
                           header: Wrap(
@@ -1582,16 +1687,23 @@ class _AdsPanelState extends State<_AdsPanel> {
                             runSpacing: 8,
                             children: [
                               _StatusBadge(
-                                label: isActive ? 'Active' : 'Masquee',
-                                color: isActive ? AppTheme.primary : AppTheme.gold,
+                                label: isActive ? 'Active' : 'Masquée',
+                                color:
+                                    isActive ? AppTheme.primary : AppTheme.gold,
                               ),
+                              if (isBoosted)
+                                const _StatusBadge(
+                                  label: 'Boostee',
+                                  color: AppTheme.gold,
+                                ),
                               _StatusBadge(
                                 label: _formatDate(data['createdAt']),
                                 color: Colors.white38,
                               ),
                             ],
                           ),
-                          title: (data['titre'] ?? 'Annonce sans titre').toString(),
+                          title: (data['titre'] ?? 'Annonce sans titre')
+                              .toString(),
                           body: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
@@ -1621,7 +1733,7 @@ class _AdsPanelState extends State<_AdsPanel> {
                                   ),
                                   _InfoPill(
                                     label:
-                                        'Categorie ${(data['categorie'] ?? '').toString()}',
+                                        'Catégorie ${(data['categorie'] ?? '').toString()}',
                                   ),
                                 ],
                               ),
@@ -1637,7 +1749,7 @@ class _AdsPanelState extends State<_AdsPanel> {
                                 ),
                                 successMessage: isActive
                                     ? 'Annonce masquee'
-                                    : 'Annonce reactivee',
+                                    : 'Annonce réactivée',
                               ),
                               icon: Icon(
                                 isActive
@@ -1646,20 +1758,39 @@ class _AdsPanelState extends State<_AdsPanel> {
                               ),
                               label: Text(isActive ? 'Masquer' : 'Reactiver'),
                             ),
+                            OutlinedButton.icon(
+                              onPressed: () => _runAdminAction(
+                                context,
+                                action: () => _setListingBoost(
+                                  doc,
+                                  boost: !isBoosted,
+                                ),
+                                successMessage: isBoosted
+                                    ? 'Boost retire'
+                                    : 'Annonce boostee (30 jours)',
+                              ),
+                              icon: Icon(
+                                isBoosted
+                                    ? Icons.rocket_launch
+                                    : Icons.rocket_launch_outlined,
+                              ),
+                              label:
+                                  Text(isBoosted ? 'Retirer boost' : 'Booster'),
+                            ),
                             TextButton.icon(
                               onPressed: () async {
                                 final confirmed = await _confirmAdminAction(
                                   context,
                                   title: 'Supprimer cette annonce ?',
                                   message:
-                                      'L\'annonce sera retiree de la liste publique et la video associee sera desactivee.',
+                                      'L\'annonce sera retirée de la liste publique et la vidéo associée sera désactivée.',
                                   confirmLabel: 'Supprimer',
                                 );
                                 if (!confirmed) return;
                                 await _runAdminAction(
                                   context,
                                   action: () => _deleteListing(doc),
-                                  successMessage: 'Annonce supprimee',
+                                  successMessage: 'Annonce supprimée',
                                 );
                               },
                               icon: const Icon(Icons.delete_outline),
@@ -1697,12 +1828,12 @@ class _AdsPanelState extends State<_AdsPanel> {
           );
         }
 
-        final docs = [...snapshot.data!.docs]
-          ..sort((a, b) {
-            final priorityCompare =
-                _intValue(b.data()['priority']).compareTo(_intValue(a.data()['priority']));
+        final docs = [...snapshot.data!.docs]..sort((a, b) {
+            final priorityCompare = _intValue(b.data()['priority'])
+                .compareTo(_intValue(a.data()['priority']));
             if (priorityCompare != 0) return priorityCompare;
-            return _compareByDateDesc(a.data()['createdAt'], b.data()['createdAt']);
+            return _compareByDateDesc(
+                a.data()['createdAt'], b.data()['createdAt']);
           });
         final filtered = docs.where((doc) {
           final data = doc.data();
@@ -1771,7 +1902,8 @@ class _AdsPanelState extends State<_AdsPanel> {
                           width: 260,
                           child: TextField(
                             controller: _titleCtrl,
-                            decoration: const InputDecoration(labelText: 'Titre'),
+                            decoration:
+                                const InputDecoration(labelText: 'Titre'),
                           ),
                         ),
                         _FormFieldBox(
@@ -1779,7 +1911,7 @@ class _AdsPanelState extends State<_AdsPanel> {
                           child: TextField(
                             controller: _phoneCtrl,
                             decoration: const InputDecoration(
-                              labelText: 'Numero WhatsApp',
+                              labelText: 'Numéro WhatsApp',
                             ),
                           ),
                         ),
@@ -1787,7 +1919,8 @@ class _AdsPanelState extends State<_AdsPanel> {
                           width: 120,
                           child: TextField(
                             controller: _priorityCtrl,
-                            decoration: const InputDecoration(labelText: 'Priorite'),
+                            decoration:
+                                const InputDecoration(labelText: 'Priorite'),
                             keyboardType: TextInputType.number,
                           ),
                         ),
@@ -1798,7 +1931,8 @@ class _AdsPanelState extends State<_AdsPanel> {
                       controller: _descriptionCtrl,
                       minLines: 2,
                       maxLines: 3,
-                      decoration: const InputDecoration(labelText: 'Description'),
+                      decoration:
+                          const InputDecoration(labelText: 'Description'),
                     ),
                     const SizedBox(height: 12),
                     TextField(
@@ -1909,7 +2043,8 @@ class _AdsPanelState extends State<_AdsPanel> {
                             color: isActive ? AppTheme.primary : AppTheme.gold,
                           ),
                           _StatusBadge(
-                            label: 'Priorite ${_intValue(data['priority'], fallback: 1)}',
+                            label:
+                                'Priorite ${_intValue(data['priority'], fallback: 1)}',
                             color: const Color(0xFF4CC9F0),
                           ),
                         ],
@@ -1919,7 +2054,10 @@ class _AdsPanelState extends State<_AdsPanel> {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            (data['description'] ?? '').toString().trim().isEmpty
+                            (data['description'] ?? '')
+                                    .toString()
+                                    .trim()
+                                    .isEmpty
                                 ? 'Aucune description'
                                 : (data['description'] ?? '').toString(),
                             style: const TextStyle(color: Colors.white70),
@@ -1934,11 +2072,14 @@ class _AdsPanelState extends State<_AdsPanel> {
                                     'WhatsApp ${(data['whatsappPhone'] ?? '').toString()}',
                               ),
                               _InfoPill(
-                                label: (data['ctaLabel'] ?? '').toString().isEmpty
-                                    ? 'CTA non renseigne'
-                                    : (data['ctaLabel'] ?? '').toString(),
+                                label:
+                                    (data['ctaLabel'] ?? '').toString().isEmpty
+                                        ? 'CTA non renseigne'
+                                        : (data['ctaLabel'] ?? '').toString(),
                               ),
-                              if ((data['imageUrl'] ?? '').toString().isNotEmpty)
+                              if ((data['imageUrl'] ?? '')
+                                  .toString()
+                                  .isNotEmpty)
                                 const _InfoPill(label: 'Image fournie'),
                             ],
                           ),
@@ -1958,8 +2099,8 @@ class _AdsPanelState extends State<_AdsPanel> {
                               'updatedAt': FieldValue.serverTimestamp(),
                             }),
                             successMessage: isActive
-                                ? 'Campagne desactivee'
-                                : 'Campagne reactivee',
+                                ? 'Campagne désactivée'
+                                : 'Campagne réactivée',
                           ),
                           icon: Icon(
                             isActive
@@ -1981,7 +2122,7 @@ class _AdsPanelState extends State<_AdsPanel> {
                             await _runAdminAction(
                               context,
                               action: () => doc.reference.delete(),
-                              successMessage: 'Campagne supprimee',
+                              successMessage: 'Campagne supprimée',
                             );
                           },
                           icon: const Icon(Icons.delete_outline),
@@ -2049,9 +2190,11 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
         }
 
         final docs = snapshot.data!.docs
-            .where((doc) => _isCashoutType((doc.data()['type'] ?? '').toString()))
+            .where(
+                (doc) => _isCashoutType((doc.data()['type'] ?? '').toString()))
             .toList()
-          ..sort((a, b) => _compareByDateDesc(a.data()['createdAt'], b.data()['createdAt']));
+          ..sort((a, b) =>
+              _compareByDateDesc(a.data()['createdAt'], b.data()['createdAt']));
 
         final filtered = docs.where((doc) {
           final data = doc.data();
@@ -2068,12 +2211,15 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
           return matchesQuery && matchesFilter;
         }).toList();
 
-        final pendingDocs =
-            docs.where((doc) => (doc.data()['status'] ?? 'pending') == 'pending').toList();
-        final completedCount =
-            docs.where((doc) => (doc.data()['status'] ?? '') == 'completed').length;
-        final rejectedCount =
-            docs.where((doc) => (doc.data()['status'] ?? '') == 'rejected').length;
+        final pendingDocs = docs
+            .where((doc) => (doc.data()['status'] ?? 'pending') == 'pending')
+            .toList();
+        final completedCount = docs
+            .where((doc) => (doc.data()['status'] ?? '') == 'completed')
+            .length;
+        final rejectedCount = docs
+            .where((doc) => (doc.data()['status'] ?? '') == 'rejected')
+            .length;
         final pendingAmount = pendingDocs.fold<int>(
           0,
           (sum, doc) => sum + _intValue(doc.data()['fcfa']),
@@ -2081,7 +2227,8 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
 
         return _PanelShell(
           title: 'Retraits et paiements',
-          subtitle: 'Les retraits sont filtres localement pour eviter les blocages d\'index Firestore.',
+          subtitle:
+              'Les retraits sont filtrés localement pour éviter les blocages d\'index Firestore.',
           child: Column(
             children: [
               _FilterBar(
@@ -2096,13 +2243,13 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
                   ),
                   _FilterOption(
                     key: 'completed',
-                    label: 'Valides ($completedCount)',
+                    label: 'Validés ($completedCount)',
                     selected: _filter == 'completed',
                     onTap: () => setState(() => _filter = 'completed'),
                   ),
                   _FilterOption(
                     key: 'rejected',
-                    label: 'Rejetes ($rejectedCount)',
+                    label: 'Rejetés ($rejectedCount)',
                     selected: _filter == 'rejected',
                     onTap: () => setState(() => _filter = 'rejected'),
                   ),
@@ -2128,7 +2275,8 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
                 child: filtered.isEmpty
                     ? const _PanelEmptyState(
                         title: 'Aucune demande de retrait',
-                        subtitle: 'Le filtre selectionne ne contient aucun element.',
+                        subtitle:
+                            'Le filtre selectionne ne contient aucun element.',
                       )
                     : ListView.separated(
                         itemCount: filtered.length,
@@ -2136,7 +2284,8 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
                         itemBuilder: (context, index) {
                           final doc = filtered[index];
                           final data = doc.data();
-                          final status = (data['status'] ?? 'pending').toString();
+                          final status =
+                              (data['status'] ?? 'pending').toString();
                           final isPending = status == 'pending';
                           final isCompleted = status == 'completed';
 
@@ -2193,7 +2342,8 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
                                             '${_intValue(data['points']).abs()} points',
                                       ),
                                     _InfoPill(
-                                      label: 'Statut ${_withdrawalStatusLabel(status)}',
+                                      label:
+                                          'Statut ${_withdrawalStatusLabel(status)}',
                                     ),
                                   ],
                                 ),
@@ -2204,7 +2354,8 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
                                 OutlinedButton.icon(
                                   onPressed: () => _runAdminAction(
                                     context,
-                                    action: () => _updateStatus(doc, 'completed'),
+                                    action: () =>
+                                        _updateStatus(doc, 'completed'),
                                     successMessage: 'Retrait valide',
                                   ),
                                   icon: const Icon(Icons.check_circle_outline),
@@ -2214,7 +2365,8 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
                                 OutlinedButton.icon(
                                   onPressed: () => _runAdminAction(
                                     context,
-                                    action: () => _updateStatus(doc, 'rejected'),
+                                    action: () =>
+                                        _updateStatus(doc, 'rejected'),
                                     successMessage: 'Retrait rejete',
                                   ),
                                   icon: const Icon(Icons.cancel_outlined),
@@ -2226,6 +2378,247 @@ class _WithdrawalsPanelState extends State<_WithdrawalsPanel> {
                                     context,
                                     action: () => _updateStatus(doc, 'pending'),
                                     successMessage: 'Retrait remis en attente',
+                                  ),
+                                  icon: const Icon(Icons.refresh_outlined),
+                                  label: const Text('Remettre en attente'),
+                                ),
+                            ],
+                          );
+                        },
+                      ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _DicoModerationPanel extends StatefulWidget {
+  const _DicoModerationPanel();
+
+  @override
+  State<_DicoModerationPanel> createState() => _DicoModerationPanelState();
+}
+
+class _DicoModerationPanelState extends State<_DicoModerationPanel> {
+  final _searchCtrl = TextEditingController();
+  String _filter = 'en_attente';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _updateStatus(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+    String status,
+  ) async {
+    await doc.reference.update({
+      'statut': status,
+      'reviewedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection(AppConstants.dicoVibeCollection)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return _PanelErrorState(
+            title: 'Impossible de charger les expressions',
+            error: snapshot.error,
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Center(
+            child: CircularProgressIndicator(color: AppTheme.primary),
+          );
+        }
+
+        final docs = [...snapshot.data!.docs]..sort(
+            (a, b) => _compareByDateDesc(
+              a.data()['createdAt'],
+              b.data()['createdAt'],
+            ),
+          );
+
+        final pendingCount = docs
+            .where(
+                (doc) => (doc.data()['statut'] ?? 'en_attente') == 'en_attente')
+            .length;
+        final approvedCount = docs
+            .where((doc) => (doc.data()['statut'] ?? '') == 'valide')
+            .length;
+        final rejectedCount = docs
+            .where((doc) => (doc.data()['statut'] ?? '') == 'rejete')
+            .length;
+
+        final filtered = docs.where((doc) {
+          final data = doc.data();
+          final status = (data['statut'] ?? 'en_attente').toString();
+          final query = _searchCtrl.text.trim().toLowerCase();
+          final haystack = [
+            data['mot'],
+            data['traduction'],
+            data['langue'],
+            data['auteurId'],
+          ].join(' ').toLowerCase();
+          final matchesQuery = query.isEmpty || haystack.contains(query);
+          final matchesFilter = _filter == 'all' || status == _filter;
+          return matchesQuery && matchesFilter;
+        }).toList();
+
+        return _PanelShell(
+          title: 'Expressions locales',
+          subtitle:
+              'Validation en temps reel des soumissions utilisateurs (approve/reject).',
+          child: Column(
+            children: [
+              _FilterBar(
+                controller: _searchCtrl,
+                hintText: 'Rechercher par mot, traduction, langue ou auteur',
+                filters: [
+                  _FilterOption(
+                    key: 'en_attente',
+                    label: 'En attente ($pendingCount)',
+                    selected: _filter == 'en_attente',
+                    onTap: () => setState(() => _filter = 'en_attente'),
+                  ),
+                  _FilterOption(
+                    key: 'valide',
+                    label: 'Validées ($approvedCount)',
+                    selected: _filter == 'valide',
+                    onTap: () => setState(() => _filter = 'valide'),
+                  ),
+                  _FilterOption(
+                    key: 'rejete',
+                    label: 'Rejetées ($rejectedCount)',
+                    selected: _filter == 'rejete',
+                    onTap: () => setState(() => _filter = 'rejete'),
+                  ),
+                  _FilterOption(
+                    key: 'all',
+                    label: 'Toutes (${docs.length})',
+                    selected: _filter == 'all',
+                    onTap: () => setState(() => _filter = 'all'),
+                  ),
+                ],
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 14),
+              _MiniStatsStrip(
+                items: [
+                  ('Total', '${docs.length}'),
+                  ('En attente', '$pendingCount'),
+                  ('Validées', '$approvedCount'),
+                ],
+              ),
+              const SizedBox(height: 14),
+              Expanded(
+                child: filtered.isEmpty
+                    ? const _PanelEmptyState(
+                        title: 'Aucune expression à modérer',
+                        subtitle:
+                            'Le filtre selectionne ne contient aucun element.',
+                      )
+                    : ListView.separated(
+                        itemCount: filtered.length,
+                        separatorBuilder: (_, __) => const SizedBox(height: 12),
+                        itemBuilder: (context, index) {
+                          final doc = filtered[index];
+                          final data = doc.data();
+                          final status =
+                              (data['statut'] ?? 'en_attente').toString();
+                          final hasAudio = (data['audioUrl'] ?? '')
+                              .toString()
+                              .trim()
+                              .isNotEmpty;
+                          final isPending = status == 'en_attente';
+
+                          return _SectionCard(
+                            header: Wrap(
+                              spacing: 8,
+                              runSpacing: 8,
+                              children: [
+                                _StatusBadge(
+                                  label: _dicoStatusLabel(status),
+                                  color: _dicoStatusColor(status),
+                                ),
+                                _StatusBadge(
+                                  label: _formatDate(data['createdAt']),
+                                  color: Colors.white38,
+                                ),
+                                _StatusBadge(
+                                  label: hasAudio ? 'Avec vocal' : 'Sans vocal',
+                                  color: hasAudio
+                                      ? const Color(0xFF4CC9F0)
+                                      : Colors.white38,
+                                ),
+                              ],
+                            ),
+                            title: (data['mot'] ?? '').toString(),
+                            body: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  (data['traduction'] ?? '').toString(),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                const SizedBox(height: 8),
+                                Wrap(
+                                  spacing: 10,
+                                  runSpacing: 10,
+                                  children: [
+                                    _InfoPill(
+                                      label:
+                                          'Langue ${(data['langue'] ?? '').toString().toUpperCase()}',
+                                    ),
+                                    _InfoPill(
+                                      label:
+                                          'Auteur ${(data['auteurId'] ?? '').toString()}',
+                                    ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            actions: [
+                              if (status != 'valide')
+                                OutlinedButton.icon(
+                                  onPressed: () => _runAdminAction(
+                                    context,
+                                    action: () => _updateStatus(doc, 'valide'),
+                                    successMessage: 'Expression validee',
+                                  ),
+                                  icon: const Icon(Icons.check_circle_outline),
+                                  label: const Text('Valider'),
+                                ),
+                              if (status != 'rejete')
+                                OutlinedButton.icon(
+                                  onPressed: () => _runAdminAction(
+                                    context,
+                                    action: () => _updateStatus(doc, 'rejete'),
+                                    successMessage: 'Expression rejetee',
+                                  ),
+                                  icon: const Icon(Icons.cancel_outlined),
+                                  label: const Text('Rejeter'),
+                                ),
+                              if (!isPending)
+                                TextButton.icon(
+                                  onPressed: () => _runAdminAction(
+                                    context,
+                                    action: () =>
+                                        _updateStatus(doc, 'en_attente'),
+                                    successMessage:
+                                        'Expression remise en attente',
                                   ),
                                   icon: const Icon(Icons.refresh_outlined),
                                   label: const Text('Remettre en attente'),
@@ -2255,7 +2648,7 @@ class _SystemPanel extends StatelessWidget {
       builder: (context, usersSnapshot) {
         if (usersSnapshot.hasError) {
           return _PanelErrorState(
-            title: 'Impossible de charger le systeme',
+            title: 'Impossible de charger le système',
             error: usersSnapshot.error,
           );
         }
@@ -2272,7 +2665,7 @@ class _SystemPanel extends StatelessWidget {
           builder: (context, videosSnapshot) {
             if (videosSnapshot.hasError) {
               return _PanelErrorState(
-                title: 'Impossible de charger le systeme',
+                title: 'Impossible de charger le système',
                 error: videosSnapshot.error,
               );
             }
@@ -2289,7 +2682,7 @@ class _SystemPanel extends StatelessWidget {
               builder: (context, transactionsSnapshot) {
                 if (transactionsSnapshot.hasError) {
                   return _PanelErrorState(
-                    title: 'Impossible de charger le systeme',
+                    title: 'Impossible de charger le système',
                     error: transactionsSnapshot.error,
                   );
                 }
@@ -2303,12 +2696,15 @@ class _SystemPanel extends StatelessWidget {
                 final videos = videosSnapshot.data!.docs;
                 final transactions = transactionsSnapshot.data!.docs;
 
-                final blockedUsers =
-                    users.where((doc) => _boolValue(doc.data()['isBlocked'])).length;
-                final adminUsers =
-                    users.where((doc) => _boolValue(doc.data()['isAdmin'])).length;
-                final activeVideos =
-                    videos.where((doc) => _boolValue(doc.data()['isActive'])).length;
+                final blockedUsers = users
+                    .where((doc) => _boolValue(doc.data()['isBlocked']))
+                    .length;
+                final adminUsers = users
+                    .where((doc) => _boolValue(doc.data()['isAdmin']))
+                    .length;
+                final activeVideos = videos
+                    .where((doc) => _boolValue(doc.data()['isActive']))
+                    .length;
                 final hiddenVideos = videos.length - activeVideos;
                 final totalViews = videos.fold<int>(
                   0,
@@ -2329,8 +2725,9 @@ class _SystemPanel extends StatelessWidget {
                 );
 
                 return _PanelShell(
-                  title: 'Vision systeme',
-                  subtitle: 'Vue synthetique de la plateforme pour agir rapidement sur les priorites.',
+                  title: 'Vision système',
+                  subtitle:
+                      'Vue synthetique de la plateforme pour agir rapidement sur les priorites.',
                   child: SingleChildScrollView(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -2338,9 +2735,12 @@ class _SystemPanel extends StatelessWidget {
                         _MiniStatsStrip(
                           items: [
                             ('Admins', '$adminUsers'),
-                            ('Users bloques', '$blockedUsers'),
-                            ('Videos cachees', '$hiddenVideos'),
-                            ('Retraits urgents', '${pendingTransactions.length}'),
+                            ('Utilisateurs bloqués', '$blockedUsers'),
+                            ('Vidéos cachées', '$hiddenVideos'),
+                            (
+                              'Retraits urgents',
+                              '${pendingTransactions.length}'
+                            ),
                           ],
                         ),
                         const SizedBox(height: 14),
@@ -2358,10 +2758,10 @@ class _SystemPanel extends StatelessWidget {
                                 SizedBox(
                                   width: cardWidth,
                                   child: const _SystemInfoCard(
-                                    title: 'Sante moderation',
+                                    title: 'Santé modération',
                                     lines: [
-                                      'L\'admin peut maintenant moderer videos, comptes, annonces et retraits sans ouvrir Firestore.',
-                                      'Les listes sont filtrees cote interface pour eviter les blocages de requetes indexes.',
+                                      'L\'admin peut maintenant modérer vidéos, comptes, annonces et retraits sans ouvrir Firestore.',
+                                      'Les listes sont filtrées côté interface pour éviter les blocages de requêtes indexées.',
                                     ],
                                   ),
                                 ),
@@ -2372,8 +2772,8 @@ class _SystemPanel extends StatelessWidget {
                                     lines: [
                                       '$totalViews vues cumulees',
                                       '$totalLikes likes cumules',
-                                      '$activeVideos videos visibles actuellement',
-                                      '$hiddenVideos videos masquees',
+                                      '$activeVideos vidéos visibles actuellement',
+                                      '$hiddenVideos vidéos masquées',
                                     ],
                                   ),
                                 ),
@@ -2391,18 +2791,18 @@ class _SystemPanel extends StatelessWidget {
                                 SizedBox(
                                   width: cardWidth,
                                   child: _SystemInfoCard(
-                                    title: 'Priorites conseillees',
+                                    title: 'Priorités conseillées',
                                     lines: [
                                       if (pendingTransactions.isNotEmpty)
-                                        'Traiter les retraits en attente pour eviter une dette operationnelle.'
+                                        'Traiter les retraits en attente pour éviter une dette opérationnelle.'
                                       else
                                         'Aucun retrait urgent en attente actuellement.',
                                       if (blockedUsers > 0)
-                                        '$blockedUsers comptes sont bloques et peuvent meriter une revue.'
+                                        '$blockedUsers comptes sont bloqués et peuvent mériter une revue.'
                                       else
                                         'Aucun compte bloque en ce moment.',
                                       if (hiddenVideos > 0)
-                                        '$hiddenVideos videos sont masquees et restent accessibles au suivi admin.',
+                                        '$hiddenVideos vidéos sont masquées et restent accessibles au suivi admin.',
                                     ],
                                   ),
                                 ),
@@ -2471,7 +2871,8 @@ class _SystemInfoCard extends StatelessWidget {
                   Expanded(
                     child: Text(
                       line,
-                      style: const TextStyle(color: Colors.white70, height: 1.4),
+                      style:
+                          const TextStyle(color: Colors.white70, height: 1.4),
                     ),
                   ),
                 ],
@@ -2710,7 +3111,8 @@ class _FilterBar extends StatelessWidget {
                     selectedColor: AppTheme.primary,
                     backgroundColor: const Color(0xFF171717),
                     side: BorderSide(
-                      color: filter.selected ? AppTheme.primary : Colors.white10,
+                      color:
+                          filter.selected ? AppTheme.primary : Colors.white10,
                     ),
                     labelStyle: TextStyle(
                       color: filter.selected ? Colors.white : Colors.white70,
@@ -2911,7 +3313,7 @@ String _withdrawalStatusLabel(String status) {
     case 'completed':
       return 'Valide';
     case 'rejected':
-      return 'Rejete';
+      return 'Rejeté';
     case 'pending':
     default:
       return 'En attente';
@@ -2925,6 +3327,30 @@ Color _withdrawalStatusColor(String status) {
     case 'rejected':
       return AppTheme.error;
     case 'pending':
+    default:
+      return AppTheme.gold;
+  }
+}
+
+String _dicoStatusLabel(String status) {
+  switch (status) {
+    case 'valide':
+      return 'Validée';
+    case 'rejete':
+      return 'Rejetée';
+    case 'en_attente':
+    default:
+      return 'En attente';
+  }
+}
+
+Color _dicoStatusColor(String status) {
+  switch (status) {
+    case 'valide':
+      return const Color(0xFF4ADE80);
+    case 'rejete':
+      return AppTheme.error;
+    case 'en_attente':
     default:
       return AppTheme.gold;
   }
@@ -2947,7 +3373,8 @@ void _showAdminSnackBar(
   ScaffoldMessenger.of(context).showSnackBar(
     SnackBar(
       content: Text(message),
-      backgroundColor: isError ? const Color(0xFF7F1D1D) : const Color(0xFF1F2937),
+      backgroundColor:
+          isError ? const Color(0xFF7F1D1D) : const Color(0xFF1F2937),
     ),
   );
 }

@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../core/constants/app_constants.dart';
 import '../../../core/config/app_env.dart';
 
 class AuthRepository {
@@ -136,28 +137,44 @@ class AuthRepository {
     }
 
     final sponsor = sponsorQuery.docs.first;
+    final parrainageId = '${newUser.uid}_${sponsor.id}';
     final existing = await _firestore
         .collection('parrainages')
-        .where('filleulId', isEqualTo: newUser.uid)
-        .limit(1)
+        .doc(parrainageId)
         .get();
-    if (existing.docs.isNotEmpty) {
+    if (existing.exists) {
       return;
     }
 
     final batch = _firestore.batch();
     batch.update(sponsor.reference, {
-      'pointsParrainage': FieldValue.increment(100),
+      'pointsParrainage': FieldValue.increment(AppConstants.referralPointsReward),
     });
-    batch.set(_firestore.collection('parrainages').doc(), {
+    batch.set(_firestore.collection('parrainages').doc(parrainageId), {
       'parrainId': sponsor.id,
       'filleulId': newUser.uid,
       'filleulUsername': newUsername,
       'filleulEmail': newEmail,
-      'pointsCredites': 100,
+      'pointsCredites': AppConstants.referralPointsReward,
+      'status': 'credited',
+      'referralCodeUsed': normalizedCode,
       'createdAt': FieldValue.serverTimestamp(),
     });
-    await batch.commit();
+    batch.set(_firestore.collection('transactions').doc(), {
+      'uid': sponsor.id,
+      'counterpartyUid': newUser.uid,
+      'counterpartyUsername': newUsername,
+      'type': 'referral_reward',
+      'points': AppConstants.referralPointsReward,
+      'coins': 0,
+      'status': 'completed',
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+    try {
+      await batch.commit();
+    } catch (_) {
+      // Keep registration flow alive even if referral crediting is blocked by rules.
+    }
   }
 
   String _usernameFromEmail(String input) {

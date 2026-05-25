@@ -1,6 +1,7 @@
 class AppConstants {
   static const String appName = 'BVibe';
   static const String appVersion = '1.0.0';
+  static const String supportEmail = 'support@bvibe.app';
 
   static const String cloudinaryCloudName = 'dlpanhjnh';
   static const String cloudinaryUploadPreset = 'beninvibe_videos';

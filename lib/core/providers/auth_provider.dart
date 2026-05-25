@@ -9,7 +9,11 @@ final authStateProvider = StreamProvider<User?>((ref) {
 
   return FirebaseAuth.instance.authStateChanges().asyncMap((user) async {
     if (user == null) return null;
-    await authRepository.ensureUserProfile(user);
+    try {
+      await authRepository.ensureUserProfile(user);
+    } catch (_) {
+      // Keep the session alive even if profile sync is blocked by rules.
+    }
     return user;
   });
 });

@@ -6,19 +6,36 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 
+import '../../../core/providers/auth_provider.dart';
 import '../../../core/services/cloudinary_cleanup_service.dart';
 
 final followingCacheProvider =
     StateNotifierProvider<FollowingStateCacheController, Map<String, bool>>(
-  (ref) => FollowingStateCacheController(),
+  (ref) {
+    final controller = FollowingStateCacheController(
+      ref.watch(currentUserProvider)?.uid,
+    );
+    ref.listen<User?>(currentUserProvider, (_, next) {
+      controller.resetForUser(next?.uid);
+    });
+    return controller;
+  },
 );
 
 class FollowingStateCacheController extends StateNotifier<Map<String, bool>> {
-  FollowingStateCacheController() : super(const {});
+  FollowingStateCacheController(this._currentUid) : super(const {});
+
+  String? _currentUid;
 
   void setFollowingState(String targetUid, bool isFollowing) {
     if (state[targetUid] == isFollowing) return;
     state = {...state, targetUid: isFollowing};
+  }
+
+  void resetForUser(String? nextUid) {
+    if (_currentUid == nextUid) return;
+    _currentUid = nextUid;
+    state = const {};
   }
 }
 
@@ -41,16 +58,25 @@ class ProfileRepository {
   static const String _cloudName = 'dlpanhjnh';
   static const String _imageUploadPreset = 'beninvibe_images';
 
-  String get _uid => _auth.currentUser!.uid;
+  String? get _uidOrNull => _auth.currentUser?.uid;
+
+  String _requireUid() {
+    final uid = _uidOrNull;
+    if (uid == null || uid.isEmpty) {
+      throw Exception('Connexion requise');
+    }
+    return uid;
+  }
 
   Stream<bool> isFollowingStream(String targetUid) {
-    if (_auth.currentUser == null || targetUid == _uid) {
+    final uid = _uidOrNull;
+    if (uid == null || targetUid == uid) {
       return Stream.value(false);
     }
 
     return _db
         .collection('users')
-        .doc(_uid)
+        .doc(uid)
         .collection('following')
         .doc(targetUid)
         .snapshots()
@@ -58,13 +84,14 @@ class ProfileRepository {
   }
 
   Stream<bool> isFollowedByStream(String otherUid) {
-    if (_auth.currentUser == null || otherUid == _uid) {
+    final uid = _uidOrNull;
+    if (uid == null || otherUid == uid) {
       return Stream.value(false);
     }
 
     return _db
         .collection('users')
-        .doc(_uid)
+        .doc(uid)
         .collection('followers')
         .doc(otherUid)
         .snapshots()
@@ -72,12 +99,45 @@ class ProfileRepository {
   }
 
   Future<bool> toggleFollow(String targetUid) async {
-    if (_auth.currentUser == null || targetUid == _uid) return false;
+    final uid = _uidOrNull;
+    if (uid == null || targetUid == uid) return false;
 
-    final currentUserRef = _db.collection('users').doc(_uid);
+    final currentUserRef = _db.collection('users').doc(uid);
     final targetUserRef = _db.collection('users').doc(targetUid);
     final followingRef = currentUserRef.collection('following').doc(targetUid);
-    final followerRef = targetUserRef.collection('followers').doc(_uid);
+    final followerRef = targetUserRef.collection('followers').doc(uid);
+    final user = _auth.currentUser;
+    final displayName = (user?.displayName ?? '').trim();
+    final emailName = (user?.email ?? '').split('@').first.trim();
+    final username = displayName.isNotEmpty
+        ? displayName
+        : (emailName.isNotEmpty ? emailName : 'utilisateur');
+
+    final currentUserDoc = await currentUserRef.get();
+    if (!currentUserDoc.exists) {
+      await currentUserRef.set({
+        'uid': uid,
+        'email': user?.email ?? '',
+        'username': username,
+        'phone': user?.phoneNumber ?? '',
+        'avatarUrl': user?.photoURL ?? '',
+        'avatarPublicId': '',
+        'avatarResourceType': 'image',
+        'bio': '',
+        'followersCount': 0,
+        'followingCount': 0,
+        'videosCount': 0,
+        'coins': 0,
+        'totalEarnings': 0,
+        'videoQuality': 'normal',
+        'pointsParrainage': 0,
+        'referralCode': uid,
+        'isAdmin': false,
+        'isVerified': false,
+        'isBlocked': false,
+        'createdAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
 
     return _db.runTransaction((transaction) async {
       final existing = await transaction.get(followingRef);
@@ -85,43 +145,52 @@ class ProfileRepository {
       if (existing.exists) {
         transaction.delete(followingRef);
         transaction.delete(followerRef);
-        transaction.set(currentUserRef, {
+        transaction.update(currentUserRef, {
           'followingCount': FieldValue.increment(-1),
-        }, SetOptions(merge: true));
-        transaction.set(targetUserRef, {
+        });
+        transaction.update(targetUserRef, {
           'followersCount': FieldValue.increment(-1),
-        }, SetOptions(merge: true));
+        });
         return false;
       }
 
       transaction.set(followingRef, {
-        'followerId': _uid,
+        'followerId': uid,
         'followingId': targetUid,
         'uid': targetUid,
         'createdAt': FieldValue.serverTimestamp(),
       });
       transaction.set(followerRef, {
-        'followerId': _uid,
+        'followerId': uid,
         'followingId': targetUid,
-        'uid': _uid,
+        'uid': uid,
         'createdAt': FieldValue.serverTimestamp(),
       });
-      transaction.set(currentUserRef, {
+      transaction.update(currentUserRef, {
         'followingCount': FieldValue.increment(1),
-      }, SetOptions(merge: true));
-      transaction.set(targetUserRef, {
+      });
+      transaction.update(targetUserRef, {
         'followersCount': FieldValue.increment(1),
-      }, SetOptions(merge: true));
+      });
       return true;
     });
   }
 
-  Stream<QuerySnapshot<Map<String, dynamic>>> publishedVideosStream(String uid) {
-    return _db.collection('videos').where('uid', isEqualTo: uid).snapshots();
+  Stream<QuerySnapshot<Map<String, dynamic>>> publishedVideosStream(
+      String uid) {
+    return _db
+        .collection('videos')
+        .where('uid', isEqualTo: uid)
+        .where('isActive', isEqualTo: true)
+        .snapshots();
   }
 
   Stream<QuerySnapshot<Map<String, dynamic>>> draftsStream() {
-    return _db.collection('drafts').where('uid', isEqualTo: _uid).snapshots();
+    final uid = _uidOrNull;
+    if (uid == null) {
+      return const Stream.empty();
+    }
+    return _db.collection('drafts').where('uid', isEqualTo: uid).snapshots();
   }
 
   Future<Map<String, String>> uploadAvatar(XFile imageFile) async {
@@ -164,8 +233,8 @@ class ProfileRepository {
     final data = json.decode(body) as Map<String, dynamic>;
 
     if (response.statusCode != 200) {
-      final error = (data['error']?['message'] ?? 'Upload avatar impossible')
-          .toString();
+      final error =
+          (data['error']?['message'] ?? 'Upload avatar impossible').toString();
       throw Exception('$error (preset: $preset)');
     }
 
@@ -195,11 +264,17 @@ class ProfileRepository {
       payload['avatarResourceType'] = avatarResourceType;
     }
 
-    await _db.collection('users').doc(_uid).update(payload);
+    final uid = _requireUid();
+    await _db.collection('users').doc(uid).update(payload);
+    await _syncPublicIdentity(
+      username: username.trim(),
+      avatarUrl: avatarUrl,
+    );
   }
 
   Future<void> removeAvatar() async {
-    final userRef = _db.collection('users').doc(_uid);
+    final uid = _requireUid();
+    final userRef = _db.collection('users').doc(uid);
     final userDoc = await userRef.get();
     final data = userDoc.data() ?? {};
 
@@ -208,6 +283,10 @@ class ProfileRepository {
       'avatarPublicId': '',
       'avatarResourceType': 'image',
     });
+    await _syncPublicIdentity(
+      username: (data['username'] ?? '').toString(),
+      avatarUrl: '',
+    );
     await _cloudinaryCleanupService.deleteAsset(
       publicId: (data['avatarPublicId'] ?? '').toString(),
       resourceType: (data['avatarResourceType'] ?? 'image').toString(),
@@ -220,7 +299,8 @@ class ProfileRepository {
     required String phone,
     required XFile imageFile,
   }) async {
-    final userRef = _db.collection('users').doc(_uid);
+    final uid = _requireUid();
+    final userRef = _db.collection('users').doc(uid);
     final currentUserDoc = await userRef.get();
     final currentData = currentUserDoc.data() ?? {};
     final uploaded = await uploadAvatar(imageFile);
@@ -238,6 +318,41 @@ class ProfileRepository {
       publicId: (currentData['avatarPublicId'] ?? '').toString(),
       resourceType: (currentData['avatarResourceType'] ?? 'image').toString(),
     );
+  }
+
+  Future<void> _syncPublicIdentity({
+    required String username,
+    required String? avatarUrl,
+  }) async {
+    final uid = _requireUid();
+    final normalizedUsername = username.trim();
+    final normalizedAvatar = (avatarUrl ?? '').trim();
+    final videos =
+        await _db.collection('videos').where('uid', isEqualTo: uid).get();
+    final annonces = await _db
+        .collection('annonces')
+        .where('auteurId', isEqualTo: uid)
+        .get();
+
+    final batch = _db.batch();
+    for (final doc in videos.docs) {
+      batch.update(doc.reference, {
+        'username': normalizedUsername,
+        'avatarUrl': normalizedAvatar,
+      });
+    }
+
+    for (final doc in annonces.docs) {
+      batch.update(doc.reference, {
+        'auteurUsername': normalizedUsername,
+        'auteurAvatarUrl': normalizedAvatar,
+        'sellerName': normalizedUsername.isEmpty
+            ? 'Boutique locale'
+            : '@$normalizedUsername',
+      });
+    }
+
+    await batch.commit();
   }
 }
 

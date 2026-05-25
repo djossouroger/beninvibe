@@ -26,6 +26,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   late final TextEditingController _referralCtrl;
   bool _loading = false;
   bool _obscure = true;
+  bool _acceptedPrivacy = false;
+  bool _acceptedAge = false;
 
   @override
   void initState() {
@@ -35,6 +37,15 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
 
   Future<void> _register() async {
     if (!_formKey.currentState!.validate()) return;
+    if (!_acceptedPrivacy || !_acceptedAge) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Veuillez accepter les conditions avant de continuer'),
+          backgroundColor: AppTheme.error,
+        ),
+      );
+      return;
+    }
 
     setState(() => _loading = true);
     try {
@@ -72,7 +83,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
               children: [
                 const SizedBox(height: 24),
                 const Text(
-                  'Rejoins BVibe !',
+                  'Creer un compte BVibe',
                   style: TextStyle(fontSize: 26, fontWeight: FontWeight.w700),
                 ),
                 const SizedBox(height: 8),
@@ -87,7 +98,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                     labelText: 'Nom d\'utilisateur',
                     prefixIcon: Icon(Icons.person_outline),
                   ),
-                  validator: (v) => v!.length >= 3 ? null : '3 caracteres minimum',
+                  validator: (v) =>
+                      v!.length >= 3 ? null : '3 caracteres minimum',
                 ),
                 const SizedBox(height: 16),
                 TextFormField(
@@ -131,11 +143,44 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                       onPressed: () => setState(() => _obscure = !_obscure),
                     ),
                   ),
-                  validator: (v) => v!.length >= 6 ? null : '6 caracteres minimum',
+                  validator: (v) =>
+                      v!.length >= 6 ? null : '6 caracteres minimum',
+                ),
+                const SizedBox(height: 24),
+                CheckboxListTile(
+                  value: _acceptedPrivacy,
+                  onChanged: (value) =>
+                      setState(() => _acceptedPrivacy = value ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'J\'accepte la Politique de Confidentialite',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  checkboxShape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
+                ),
+                const SizedBox(height: 12),
+                CheckboxListTile(
+                  value: _acceptedAge,
+                  onChanged: (value) =>
+                      setState(() => _acceptedAge = value ?? false),
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'J\'ai 18 ans ou plus',
+                    style: TextStyle(fontSize: 13),
+                  ),
+                  checkboxShape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  controlAffinity: ListTileControlAffinity.leading,
                 ),
                 const SizedBox(height: 28),
                 ElevatedButton(
-                  onPressed: _loading ? null : _register,
+                  onPressed: (_loading || !_acceptedPrivacy || !_acceptedAge)
+                      ? null
+                      : _register,
                   child: _loading
                       ? const SizedBox(
                           height: 20,
@@ -158,7 +203,8 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
                   children: [
                     Text(
                       'Deja un compte ? ',
-                      style: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                      style:
+                          TextStyle(color: Colors.white.withValues(alpha: 0.5)),
                     ),
                     GestureDetector(
                       onTap: () => context.go('/login'),
